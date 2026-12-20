@@ -3,7 +3,10 @@
 # that stays up (rl-dev, image tools/dev/Dockerfile: Debian 13 like the host), as this user, with
 # Rust in the rl-rustup / rl-cargo volumes; the launcher it builds runs right here on the desktop.
 #
-#   tools/dev.sh              build (debug, incremental, mold) and start the launcher from target/debug
+#   tools/dev.sh              build (debug, incremental, mold) and start the launcher from target/debug;
+#                             its window loads ui/ from tools/dev/ui-server.py, so saving a file under
+#                             ui/ reloads it (a .css swaps in place) with no build; saving a Rust file
+#                             builds again and restarts the launcher. Close its window to stop.
 #   tools/dev.sh check        cargo check: compile errors only, fastest
 #   tools/dev.sh test [args]  cargo test
 #   tools/dev.sh appimage [--install]
@@ -35,8 +38,15 @@ container() {
     fi
 }
 run_in() { docker exec -i "$name" "$@"; }
-# Debug builds link with mold: the link is most of an incremental build's time.
-dev_cargo() { run_in env RUSTFLAGS="-C linker=clang -C link-arg=-fuse-ld=mold" cargo "$@" --manifest-path src-tauri/Cargo.toml; }
+# Debug builds link with mold: the link is most of an incremental build's time. They load the window
+# from the UI server (devUrl), not from files built into the program. check and test get the same
+# settings, so switching between them doesn't build the launcher again.
+ui_port=1430
+dev_cargo() {
+    run_in env RUSTFLAGS="-C linker=clang -C link-arg=-fuse-ld=mold" \
+        TAURI_CONFIG="{\"build\":{\"devUrl\":\"http://127.0.0.1:$ui_port\"}}" \
+        cargo "$@" --manifest-path src-tauri/Cargo.toml
+}
 
 cmd=${1:-run}
 [[ $# -gt 0 ]] && shift
@@ -46,11 +56,45 @@ esac
 container
 case $cmd in
     run)
+        # Live: ui/ reloads in the window by itself (ui-server.py); a saved change to the Rust side
+        # builds again in the background and restarts the launcher once it compiles. A build that
+        # fails keeps the running launcher and waits for the next save. Closing the window ends it.
+        watched=("$root/src-tauri/src" "$root/src-tauri/Cargo.toml" "$root/src-tauri/build.rs" "$root/src-tauri/tauri.conf.json" "$root/src-tauri/capabilities")
+        mark="$root/src-tauri/target/.dev-watch"
+        mkdir -p "$(dirname "$mark")"
+        touch "$mark"
         dev_cargo build --locked
         if pgrep -f 'RecompLauncher.AppImage|/usr/bin/recomplauncher' >/dev/null; then
             echo "The installed RecompLauncher is open: close it, or this one only brings its window up." >&2
         fi
-        exec "$root/src-tauri/target/debug/recomplauncher" "$@"
+        python3 "$root/tools/dev/ui-server.py" "$root/ui" "$ui_port" &
+        server=$!
+        app=
+        trap 'kill $server $app 2>/dev/null' EXIT
+        for _ in $(seq 50); do
+            (exec 3<>/dev/tcp/127.0.0.1/$ui_port) 2>/dev/null && break
+            kill -0 $server 2>/dev/null || { echo "The UI server didn't start (port $ui_port in use?)." >&2; exit 1; }
+            sleep 0.1
+        done
+        changed() { [[ -n $(find "${watched[@]}" -newer "$mark" -type f -print -quit 2>/dev/null) ]]; }
+        while :; do
+            "$root/src-tauri/target/debug/recomplauncher" "$@" &
+            app=$!
+            echo "== Launcher running (pid $app). ui/: live. Rust: rebuilds on save. Close the window to stop."
+            while :; do
+                kill -0 $app 2>/dev/null || exit 0
+                sleep 0.5
+                changed || continue
+                touch "$mark"
+                echo "== Rust changed: building..."
+                if dev_cargo build --locked; then
+                    break
+                fi
+                echo "== Build failed: the launcher keeps running. Save again to retry." >&2
+            done
+            kill $app 2>/dev/null
+            wait $app 2>/dev/null || true
+        done
         ;;
     check) dev_cargo check --locked "$@" ;;
     test) dev_cargo test --locked "$@" ;;
