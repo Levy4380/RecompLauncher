@@ -76,6 +76,11 @@ case $cmd in
             kill -0 $server 2>/dev/null || { echo "The UI server didn't start (port $ui_port in use?)." >&2; exit 1; }
             sleep 0.1
         done
+        # Test control (docs/TEST-CONTROL.md) on, so an agent can look at the window and read its
+        # errors: MCP at http://127.0.0.1:47811/mcp, token in src-tauri/target/.dev-test-token.
+        token_file="$root/src-tauri/target/.dev-test-token"
+        [[ -s $token_file ]] || (umask 077; head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$token_file")
+        export RECOMPLAUNCHER_TEST_CONTROL=$(<"$token_file")
         changed() { [[ -n $(find "${watched[@]}" -newer "$mark" -type f -print -quit 2>/dev/null) ]]; }
         while :; do
             "$root/src-tauri/target/debug/recomplauncher" "$@" &
