@@ -35,7 +35,7 @@ Other commands, all in the container:
 | `tools/dev.sh check` | compile errors only, fastest |
 | `tools/dev.sh test [filter]` | `cargo test` (the same build settings as the session, so no rebuild) |
 | `tools/dev.sh shell` | a shell in the container |
-| `tools/dev.sh appimage --install` | release AppImage (LTO, minutes), installed at `~/Games/RecompLauncher.AppImage`; only once a change is done and the user wants it installed |
+| `tools/dev.sh appimage --install` | release AppImage, light (no LTO, incremental: about a minute after a change), installed at `~/Games/RecompLauncher.AppImage`; `--full` builds it as upstream does (LTO, minutes). Only once a change is done and the user wants it installed |
 | `tools/dev.sh stop` | removes the container (the next run starts it again; the volumes keep Rust and the crates) |
 
 # Looking at the window yourself: test control
@@ -65,3 +65,9 @@ curl -s http://127.0.0.1:47811/mcp -H "Authorization: Bearer $tok" -H 'Content-T
 `ui/tv.js` and `ui/tv.css`. Fork changes there are marked with a `Fork:` comment. Home's Library
 under the dock is `tvHomeLibrary()`; it follows the Library View setting (`settings.ui.tv_view`, the
 user has `flow`, Cover Flow).
+
+# Editing tools/dev.sh
+
+Bash reads a running script from disk as it goes, and the dev session (and a build) run `dev.sh`
+for a long time. Never edit it in place while one runs: write the new one beside it and `mv` it over,
+so the running ones keep the old file.

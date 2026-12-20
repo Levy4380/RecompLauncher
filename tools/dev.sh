@@ -9,9 +9,13 @@
 #                             builds again and restarts the launcher. Close its window to stop.
 #   tools/dev.sh check        cargo check: compile errors only, fastest
 #   tools/dev.sh test [args]  cargo test
-#   tools/dev.sh appimage [--install]
-#                             release AppImage (slow: LTO); --install copies it to
-#                             ~/Games/RecompLauncher.AppImage, the one it replaces kept as .bak
+#   tools/dev.sh appimage [--install] [--full]
+#                             release AppImage; --install copies it to ~/Games/RecompLauncher.AppImage,
+#                             the one it replaces kept as .bak. Built light by default (no LTO, 16
+#                             codegen units, incremental, mold): a bit bigger and slower, but about a
+#                             minute after a change instead of several. --full builds it as upstream
+#                             does (Cargo.toml's release profile). The two share target/release, so
+#                             switching between them builds every crate again.
 #   tools/dev.sh shell        a shell in the container
 #   tools/dev.sh stop         stop and remove the container
 #
@@ -106,10 +110,27 @@ case $cmd in
     shell) docker exec -it "$name" bash ;;
     appimage)
         [[ -d $root/node_modules ]] || run_in npm ci --no-audit --no-fund
-        run_in npm run build -- --bundles appimage -- --locked
+        full=false install=false
+        for a in "$@"; do
+            case $a in
+                --full) full=true ;;
+                --install) install=true ;;
+                *) echo "appimage: unknown option $a" >&2; exit 2 ;;
+            esac
+        done
+        # The light build overrides the release profile through Cargo's variables, so Cargo.toml
+        # stays as upstream has it.
+        if $full; then
+            run_in npm run build -- --bundles appimage -- --locked
+        else
+            run_in env RUSTFLAGS="-C linker=clang -C link-arg=-fuse-ld=mold" \
+                CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+                CARGO_PROFILE_RELEASE_INCREMENTAL=true \
+                npm run build -- --bundles appimage -- --locked
+        fi
         img=$(ls -t "$root"/src-tauri/target/release/bundle/appimage/*.AppImage | head -1)
         echo "Built $img"
-        if [[ ${1:-} == --install ]]; then
+        if $install; then
             dest=~/Games/RecompLauncher.AppImage
             [[ -f $dest ]] && cp -f "$dest" "$dest.bak"
             install -m 755 "$img" "$dest"
