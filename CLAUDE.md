@@ -62,9 +62,11 @@ curl -s http://127.0.0.1:47811/mcp -H "Authorization: Bearer $tok" -H 'Content-T
 
 # Big Picture code
 
-`ui/tv.js` and `ui/tv.css`. Fork changes there are marked with a `Fork:` comment. Home's Library
-under the dock is `tvHomeLibrary()`; it follows the Library View setting (`settings.ui.tv_view`, the
-user has `flow`, Cover Flow).
+`ui/tv.js` and `ui/tv.css`. Fork changes there are marked with a `Fork:` comment. Home is the
+fork's own page (`pageHome()` with `homeHead()`): the focused installed game on top, every installed
+game below as a wide card in one sliding row. With nothing installed, upstream's Home shows
+(`pageHomeRows()`). The design is worked out first on the canvas
+https://claude.ai/artifact/NVTC6EzEoQNzKTx9wC9REP, then built here.
 
 # Editing tools/dev.sh
 
