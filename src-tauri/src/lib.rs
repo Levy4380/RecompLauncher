@@ -9220,9 +9220,18 @@ async fn launcher_notes(st: State<'_, App>) -> Res<Value> {
     Ok(version_json(&st, LAUNCHER_CHECK_EVERY, false).await.unwrap_or(Value::Null))
 }
 
+/// A personal fork's build (Levy4380/RecompLauncher, branch custom): it never offers or installs an
+/// official RecompLauncher, which would replace this build and its changes. Upstream changes come in
+/// by merging them into the fork. Off in tests, so upstream's update tests still run.
+const FORK_BUILD: bool = !cfg!(test);
+
 /// A newer RecompLauncher, if there is one. Read from the copy on disk when it's younger than
 /// `max_age` seconds.
 pub(crate) async fn newer_launcher(st: &App, max_age: u64, player: bool) -> Option<Value> {
+    // A fork's build is updated from its own source, never by the launcher itself.
+    if FORK_BUILD {
+        return None;
+    }
     // A Flatpak is updated by Flatpak (from wherever it was installed), and a Nix install by Nix,
     // never by the launcher itself.
     if flatpak::sandboxed() || nix_managed() {
@@ -10234,6 +10243,9 @@ async fn update_launcher(app: AppHandle, st: State<'_, App>, big_picture: Option
 }
 
 async fn update_launcher_inner(app: &AppHandle, st: &App, _big_picture: Option<bool>) -> Res<Option<&'static str>> {
+    if FORK_BUILD {
+        return Err(Error::Msg("This is a custom build of RecompLauncher: it doesn't update itself. Rebuild it from its own source.".into()));
+    }
     if flatpak::sandboxed() {
         return Err(Error::Msg("RecompLauncher updates through Flatpak. Update it from your software center, or run: flatpak update".into()));
     }
