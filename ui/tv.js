@@ -912,7 +912,35 @@
     setTimeout(() => tvRowsSheet(id ? rowOrder().indexOf(id) : 0), 250);
   }
 
+  // Fork: Home is its own page, not the Library's views: every installed game as a wide card in
+  // one row that slides from the left (the one in focus larger), and over it that game's logo, what
+  // you've played, its size, Play and Game Page. A plays, Y or down opens the game's page. With
+  // nothing installed, the launcher's own Home (pageHomeRows) shows instead.
+  function homeHead(a) {
+    const g = S.library[a.id], play = gamePlaytime(a);
+    const kick = [heroKick(a, g), play && play.played_secs ? fmtTime(play.played_secs) : '', a.size || ''].filter(Boolean);
+    return `<p class="tv-kick tv-h2kick">${kick.map((k) => `<span>${esc(k)}</span>`).join('')}</p>${titleOf(a)}
+      <div class="tv-acts"><span class="tv-btn main tv-fake" data-hact="main" data-id="${esc(a.id)}">${glyph('a', 'tv-keyg')}<span>${esc(mainWords(a))}</span></span><span class="tv-btn tv-fake" data-hact="page" data-id="${esc(a.id)}">${glyph('y', 'tv-keyg')}<span>${esc(t('Game page'))}</span></span></div>`;
+  }
   function pageHome() {
+    const list = installed().map((x) => x.a);
+    if (!list.length) return pageHomeRows();
+    const sel = list.find((a) => a.id === TV.hero) || list[0];
+    TV.hero = sel.id;
+    if (!TV.focusKey) TV.focusKey = 'h:' + sel.id;
+    for (const a of list.slice(0, 6)) preload(heroOf(a));
+    const cards = list.map((a) => {
+      const st = status(a), j = S.jobs[a.id], pic = gridArt(a) || wideArt(a);
+      const badge = st === 'running' ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : st === 'update' ? `<span class="tv-badge">${esc(t('Update'))}</span>` : '';
+      return `<button type="button" class="tv-hc" data-f data-key="h:${esc(a.id)}" data-hero="${esc(a.id)}" data-home="${esc(a.id)}" aria-label="${esc(a.name)}"><span class="ph">${esc(a.name)}</span>${pic ? `<img src="${esc(pic)}" alt="" decoding="async">` : ''}${badge}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}</button>`;
+    }).join('');
+    return `${backdrop(sel, 'home')}${bar()}
+      ${region(`<div class="tv-home2"><div class="tv-h2head" id="tv-hero">${homeHead(sel)}</div>
+        <div class="tv-rowview tv-h2view"><div class="tv-row tv-h2row" data-row="home2">${cards}</div></div></div>`, 'home')}
+      ${hints([['A', t('Play')], ['X', t('Options')], ['Y', t('Game page')], ['LB+RB', t('Sections')]])}`;
+  }
+
+  function pageHomeRows() {
     const d = dockList(), list = d.list;
     const sel = list.find((a) => a.id === TV.hero) || (TV.heroBelow && TV.hero ? libAppOf(TV.hero) : null) || list[0];
     TV.hero = sel ? sel.id : null;
@@ -3416,7 +3444,7 @@
       const a = libAppOf(hid);
       settle(el, a, instant);
       const hero = $('#tv-hero', root);
-      if (hero) { hero.innerHTML = heroText(a, S.library[hid], true); hero.classList.remove('swap'); void hero.offsetWidth; hero.classList.add('swap'); fitAll(hero); }
+      if (hero) { hero.innerHTML = el.matches('.tv-hc') ? homeHead(a) : heroText(a, S.library[hid], true); hero.classList.remove('swap'); void hero.offsetWidth; hero.classList.add('swap'); fitAll(hero); }
     }
     if (TV.view === 'gsettings' || setView()) setPanel(el);
     if (el.classList.contains('tv-fcase')) { flowLayout(el, instant); settle(el, libAppOf(el.dataset.hero), instant); return; }
@@ -3619,7 +3647,9 @@
       const maxX = Math.max(0, r.scrollWidth - (view.clientWidth - SX * 2));
       // A tile can sit in a wrapper (for its badges), so measure the row's own child.
       const cell = lead && ([...r.children].find((c) => c.contains(lead)) || lead);
-      const x = i === 0 || !cell ? 0 : Math.max(0, Math.min(cell.offsetLeft, maxX));
+      // Home's row: the card in focus at the left edge. Its cards change size as the focus moves, so
+      // where it goes comes from the cards' resting size, not from where they are mid-change.
+      const x = r.dataset.row === 'home2' ? i * (r.clientHeight * 0.75 * 920 / 430 + 28) : i === 0 || !cell ? 0 : Math.max(0, Math.min(cell.offsetLeft, maxX));
       if (instant) r.style.transition = 'none';
       r.style.transform = `translateX(${-x}px)`;
       if (instant) requestAnimationFrame(() => { r.style.transition = ''; });
@@ -3719,6 +3749,7 @@
     const scope = (TV.sheet && topSheet()) || stage();
     const all = $$('[data-f]', scope).filter((e) => (!e.disabled || e === cur) && !e.closest('.tv-sheet.out'));
     if (!cur) { if (all[0]) focus(all[0]); return; }
+    if (dir === 'down' && !TV.sheet && cur.matches('.tv-hc')) { sfx('select'); return fly(cur, cur.dataset.home); }
     // Within a row, left and right go to the neighbour wherever it has slid to.
     const rowEl = cur.closest('.tv-row, .tv-acts, .tv-shots, .tv-nav');
     if (rowEl && (dir === 'left' || dir === 'right')) {
@@ -3896,6 +3927,7 @@
       return have ? removeMod(TV.arg, full) : installMod(TV.arg, full);
     }
     // Home's dock: A plays (or installs, updates, sets up); the game's page is Y.
+    if (el.dataset.home) { const m = mainItem(libAppOf(el.dataset.home)); if (m) { sfx('select'); return m.run(); } return fly(el, el.dataset.home); }
     if (el.dataset.dock) { const m = mainItem(libAppOf(el.dataset.dock)); if (m) { sfx('select'); return m.run(); } return fly(el, el.dataset.dock); }
     if (el.dataset.seg) return segStep(el.dataset.tvact, 1);
     const act = el.dataset.tvact, id = el.dataset.id;
@@ -4057,7 +4089,7 @@
     }
     if (el.dataset.goGame) {
       // A tile grows into the page; buttons and list items just go there.
-      if (el.matches('.tv-fcase, .tv-poster, .tv-card, .tv-dk')) return fly(el, el.dataset.goGame);
+      if (el.matches('.tv-hc, .tv-fcase, .tv-poster, .tv-card, .tv-dk')) return fly(el, el.dataset.goGame);
       go('game', el.dataset.goGame);
       // A build's row on Downloads: its window on top, unless the build ended since the row was drawn.
       if (el.dataset.buildOpen && (S.setupJobs || {})[el.dataset.goGame]) tvSetup(el.dataset.goGame);
@@ -4209,7 +4241,7 @@
         const id = cur && (cur.dataset.hero || cur.dataset.goGame || (cur.closest('.tv-hero') && TV.hero));
         if (id && TV.view !== 'game') {
           // From Home's big picture, the camera flies into that game's cover in the row below.
-          const from = cur.matches('.tv-dk, .tv-poster, .tv-fcase, .tv-card') ? cur : $(`.tv-dk[data-dock="${CSS.escape(id)}"]`, stage());
+          const from = cur.matches('.tv-hc, .tv-dk, .tv-poster, .tv-fcase, .tv-card') ? cur : $(`.tv-dk[data-dock="${CSS.escape(id)}"]`, stage());
           if (from) fly(from, id); else go('game', id);
         }
         break;

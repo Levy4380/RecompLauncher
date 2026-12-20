@@ -1401,3 +1401,22 @@ body.light .tv-badge.soon{color:#1a1400}
 .sv-dots i{width:.7vh;height:.7vh;border-radius:999px;background:rgba(244,248,252,.35);transition:width .4s ease,background-color .4s ease}
 .sv-dots i.on{width:2.4vh;background:#F4F8FC}
 body.cpu-draw .tv-saver,body.cpu-draw .tv-saver *,body.still .tv-saver,body.still .tv-saver *{transition:none!important}
+
+/* Fork: Home, its own page (pageHome): the game in focus on top (logo, what you've played, Play and
+   Game Page), every installed game under it as a wide card in one row from the left. The card in
+   focus is the larger one, at the row's left edge. */
+.tv-home2{position:relative;height:calc(var(--H,1080px) - 246px);display:flex;flex-direction:column;justify-content:space-between;padding:18px 0 40px;box-sizing:border-box}
+.tv-h2head{display:flex;flex-direction:column;align-items:flex-start;gap:16px;max-width:1160px}
+.tv-h2head .tv-logo{height:min(140px,calc(var(--H,1080px) * .13));margin:0}
+.tv-h2head .tv-h1{margin:0}
+.tv-h2head .tv-acts{margin-top:4px}
+.tv-h2head.swap>*{animation:tv-in .38s cubic-bezier(.2,.8,.2,1) both}
+.tv-h2head.swap>*:nth-child(2){animation-delay:.03s}.tv-h2head.swap>*:nth-child(3){animation-delay:.06s}
+.tv-h2kick{display:flex;gap:22px;margin:0}
+.tv-h2row{display:flex;align-items:center;gap:28px;height:min(336px,calc(var(--H,1080px) * .31));transition:transform .4s cubic-bezier(.2,.8,.2,1)}
+.tv-hc{position:relative;flex:none;height:75%;aspect-ratio:920/430;padding:0;border:0;border-radius:18px;overflow:hidden;background:var(--tvcard);color:#fff;box-shadow:0 18px 30px -16px rgba(0,0,0,.75),0 0 0 1px rgba(var(--tvinkrgb,244,248,252),.08);filter:brightness(.65);transition:height .32s cubic-bezier(.2,.8,.2,1),filter .3s}
+.tv-hc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tv-hc .ph{position:absolute;left:16px;bottom:12px;right:16px;text-align:left;font-weight:700;font-size:19px}
+.tv-hc.f{height:100%;filter:none;box-shadow:0 0 0 4px var(--tvink,#F4F8FC),0 30px 80px rgba(0,0,0,.6),0 0 90px color-mix(in srgb,var(--acc,#34F2E8) 40%,transparent)}
+body.cpu-draw .tv-hc,body.cpu-draw .tv-h2row{transition:none}
+body.cpu-draw .tv-h2head.swap>*{animation:none}
