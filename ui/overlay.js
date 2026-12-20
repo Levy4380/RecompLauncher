@@ -4,6 +4,8 @@
 const T = window.__TAURI__;
 const invoke = (c, a) => T.core.invoke(c, a);
 const stage = document.getElementById('stage');
+const artEl = document.getElementById('art');
+const logoEl = document.getElementById('logo');
 const items = [...document.querySelectorAll('.items button')];
 let at = 0;
 
@@ -20,6 +22,7 @@ async function lang() {
 lang();
 function act(a) {
   stage.classList.remove('in');
+  artEl.classList.remove('in');
   invoke('overlay_action', { action: a });
 }
 function press(n) {
@@ -40,6 +43,20 @@ async function open(p) {
   mark();
   fit();
   requestAnimationFrame(() => stage.classList.add('in'));
+  showArt(p.id);
+}
+// Fork: the game's background and logo. Asked for each time the menu opens (the core keeps the last
+// game's), and shown once they've arrived so the menu itself never waits on them.
+let artFor = '';
+async function showArt(id) {
+  artFor = id;
+  let a = null;
+  try { a = await invoke('overlay_art', { id }); } catch (e) { /* the menu works without it */ }
+  if (artFor !== id || !stage.classList.contains('in')) return;
+  artEl.style.backgroundImage = a && a.hero ? `url("${a.hero}")` : '';
+  logoEl.classList.toggle('ok', !!(a && a.logo));
+  if (a && a.logo) logoEl.src = a.logo; else logoEl.removeAttribute('src');
+  requestAnimationFrame(() => artEl.classList.add('in'));
 }
 T.event.listen('overlay-open', ({ payload: p }) => open(p));
 // The window is made the first time it's opened, so this page can start loading after the event
@@ -61,3 +78,4 @@ items.forEach((b, i) => {
 });
 // Clicking beside the menu goes back to the game.
 stage.addEventListener('click', (e) => { if (!e.target.closest('.panel')) act('resume'); });
+artEl.addEventListener('click', () => act('resume'));

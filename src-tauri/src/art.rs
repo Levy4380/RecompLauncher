@@ -37,7 +37,7 @@ fn mime_of(b: &[u8]) -> &'static str {
     }
 }
 
-fn data_url(b: &[u8]) -> String {
+pub(crate) fn data_url(b: &[u8]) -> String {
     format!("data:{};base64,{}", mime_of(b), base64::engine::general_purpose::STANDARD.encode(b))
 }
 

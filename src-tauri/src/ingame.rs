@@ -176,6 +176,11 @@ fn present_overlay(app: &AppHandle, w: &tauri::WebviewWindow, payload: serde_jso
     }
     crate::rest(w, false);
     let _ = w.show();
+    // Fork: on Linux the compositor may ignore set_position/set_size (Wayland, or GTK on a hidden
+    // non-resizable window), leaving it at the default 800×600: fullscreen always takes the
+    // screen's whole resolution. Asked for after show(), when GTK honours it.
+    #[cfg(not(windows))]
+    let _ = w.set_fullscreen(true);
     let _ = w.set_always_on_top(true);
     let _ = w.set_focus();
     let _ = app.emit_to("overlay", "overlay-open", payload);
