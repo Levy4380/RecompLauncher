@@ -1420,3 +1420,15 @@ body.cpu-draw .tv-saver,body.cpu-draw .tv-saver *,body.still .tv-saver,body.stil
 .tv-hc.f{height:100%;filter:none;box-shadow:0 0 0 4px var(--tvink,#F4F8FC),0 30px 80px rgba(0,0,0,.6),0 0 90px color-mix(in srgb,var(--acc,#34F2E8) 40%,transparent)}
 body.cpu-draw .tv-hc,body.cpu-draw .tv-h2row{transition:none}
 body.cpu-draw .tv-h2head.swap>*{animation:none}
+
+/* Fork: the sections bar sits at the left, each section with its icon; the clock larger. */
+.tv-bar{grid-template-columns:auto 1fr auto}
+.tv-bar>.tv-brand{display:none}
+.tv-bar>.tv-nav{justify-self:start}
+.tv-stage.narrow .tv-bar>.tv-nav{justify-self:start}
+.tv-nav{border-radius:16px;background:rgba(14,16,20,.9)}
+.tv-tab{gap:10px;padding:0 22px}
+.tv-tabi{flex:none;width:24px;height:24px}
+.tv-stage.narrow .tv-tab{padding:0 14px}
+.tv-clock{font-size:34px;font-weight:700;color:var(--tvink,#F4F8FC);letter-spacing:-.01em}
+body.light .tv-nav{background:rgba(var(--tvrgb2),.9)}
