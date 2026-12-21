@@ -38,7 +38,7 @@ function fit() {
 addEventListener('resize', fit);
 fit();
 
-function mark() { list.forEach((b, i) => b.classList.toggle('f', i === at)); if (list[at]) list[at].focus({ preventScroll: true }); follow(list[at]); }
+function mark() { list.forEach((b, i) => b.classList.toggle('f', i === at)); if (list[at]) list[at].focus({ preventScroll: true }); follow(list[at]); if (opened) edges(subNav); }
 // Fork: a list wider than the screen (the TV's actions) slides sideways to keep the focused one in
 // sight. At once: WebKitGTK drops a smooth scroll when the focused tile starts growing.
 function follow(b) {
@@ -47,6 +47,12 @@ function follow(b) {
   const left = b.offsetLeft - row.offsetLeft;
   if (left < row.scrollLeft + 24) row.scrollLeft = Math.max(0, left - 24);
   else if (left + b.offsetWidth > row.scrollLeft + row.clientWidth - 24) row.scrollLeft = left + b.offsetWidth - row.clientWidth + 24;
+  edges(row);
+}
+// The ends fade while there are more buttons that way.
+function edges(row) {
+  row.classList.toggle('more-l', row.scrollLeft > 2);
+  row.classList.toggle('more-r', row.scrollLeft + row.clientWidth < row.scrollWidth - 2);
 }
 function mins(s) { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? tf('{h} h {m} min', { h, m }) : tf('{m} min', { m: Math.max(1, m) }); }
 // The player's language and clock, from the launcher's settings: read each time the menu opens, in case they changed.

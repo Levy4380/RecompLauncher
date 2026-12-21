@@ -34,6 +34,8 @@ Notas del fork sobre el menú rápido que se abre durante una partida. Diseño a
 - **Sobre el launcher (Big Picture)**: no se usa este overlay. La hoja de salida (B en Inicio, o Guide) es una franja inferior transparente con degradé negro (`exitSheet` en `ui/tv.js`, `.tv-exit` en `ui/tv.css`): los items compartidos (Modo de pantalla y TV, Linux), Salir del modo Big Picture y Salir de RecompLauncher.
   - Con el mismo aspecto que el overlay: botones cuadrados en una fila, blanco el enfocado; con una lista abierta, la fila queda arriba, más chica y atenuada, con el item abierto marcado, y la lista debajo en una sola fila que se desplaza de costado (`exitRow`, `.tv-exit-row`). La sombra sube más con la lista abierta para que se lea sobre cualquier página.
   - En el overlay la lista también se desplaza de costado cuando no entra (`follow()` en `overlay.js`).
+  - En los dos, los bordes de una fila que no entra se desvanecen del lado donde hay más botones, y una etiqueta larga se corta en dos líneas con «…».
+  - Las salidas de la franja usan palabras cortas: Escritorio y Salir (el título de la franja ya dice qué se deja).
 
 ## Rediseño pedido (2026-12-20)
 

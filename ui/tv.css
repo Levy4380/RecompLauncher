@@ -1442,10 +1442,15 @@ body.light .tv-nav{background:rgba(var(--tvrgb2),.9)}
 .tv-sheet.tv-exit h3{margin:0;display:flex;align-items:baseline;gap:14px;font:700 semi-expanded 26px Archivo,sans-serif;color:#F4F8FC}
 .tv-sheet.tv-exit h3 small{font:500 19px Figtree,sans-serif;color:#a7b3c4}
 .tv-exit-row{display:flex;gap:24px;overflow-x:auto;scrollbar-width:none;padding:12px;margin:-12px}
+.tv-exit-row.more-r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 96px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 96px),transparent)}
+.tv-exit-row.more-l{-webkit-mask-image:linear-gradient(90deg,transparent,#000 96px);mask-image:linear-gradient(90deg,transparent,#000 96px)}
+.tv-exit-row.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 96px,#000 calc(100% - 96px),transparent);mask-image:linear-gradient(90deg,transparent,#000 96px,#000 calc(100% - 96px),transparent)}
 .tv-exit-main{display:flex;gap:20px;margin-bottom:16px}
 .tv-sheet.tv-exit .tv-item{position:relative;width:264px;height:150px;min-height:0;box-sizing:border-box;padding:22px 24px;flex:none;flex-direction:column;align-items:flex-start;gap:6px;border:0;border-radius:26px;font:600 24px/1.2 Figtree,sans-serif;color:#F4F8FC;background:#1b2434;backdrop-filter:none;transition:transform .12s ease,background .12s ease,color .12s ease}
 .tv-sheet.tv-exit .tv-item svg{width:52px;height:52px;color:inherit}
-.tv-sheet.tv-exit .tv-item .k{flex:1;justify-content:flex-end;gap:4px}
+.tv-sheet.tv-exit .tv-item .k{flex:1;justify-content:flex-end;gap:4px;width:100%;min-height:0}
+.tv-sheet.tv-exit .tv-item .lb,.tv-sheet.tv-exit .tv-item .k small{flex:none}
+.tv-sheet.tv-exit .tv-item .lb{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .tv-sheet.tv-exit .tv-item .k small{font:600 17px Figtree,sans-serif;color:inherit;opacity:.72}
 .tv-sheet.tv-exit .tv-item.f{color:#05080d;background:#F4F8FC;transform:scale(1.06)}
 .tv-sheet.tv-exit .tv-item.danger{color:#ff8a8a;background:#3a1c22}

@@ -3648,6 +3648,7 @@
       const left = el.offsetLeft - strip.offsetLeft;
       if (left < strip.scrollLeft + 24) strip.scrollLeft = Math.max(0, left - 24);
       else if (left + el.offsetWidth > strip.scrollLeft + strip.clientWidth - 24) strip.scrollLeft = left + el.offsetWidth - strip.clientWidth + 24;
+      if (strip.edges) strip.edges();
       return;
     }
     // In the setup steps, the list scrolls inside its page: the focused item is brought into it.
@@ -3903,8 +3904,9 @@
     const shared = quickShown().map((x) => ({ key: x.id, label: t(x.label), sub: x.sub(QS[x.id] ?? null), icon: 'q-' + x.icon, run: () => quickListSheet(x) }));
     return [
       ...shared,
-      ...(out ? [{ key: 'leave', label: t('Leave Big Picture mode'), sub: android() ? t('The phone layout, for playing with your fingers') : t('Back to the desktop view, for mouse and keyboard'), icon: 'chevL', run: () => leave() }] : []),
-      { key: 'quit', label: t('Quit RecompLauncher'), icon: 'close', cls: 'danger', run: () => invoke('quit_launcher').catch(fail) },
+      // Short words on the way out: the tiles are small, and the strip's title already says what they leave.
+      ...(out ? [{ key: 'leave', label: android() ? t('Leave Big Picture mode') : t('Desktop'), icon: 'chevL', run: () => leave() }] : []),
+      { key: 'quit', label: t('Quit'), icon: 'close', cls: 'danger', run: () => invoke('quit_launcher').catch(fail) },
     ];
   }
   // Fork: like the quick menu over a game (overlay.css), the strip's buttons sit in one row that slides
@@ -3914,7 +3916,26 @@
     const row = document.createElement('div');
     row.className = 'tv-exit-row';
     row.append(...el.querySelectorAll('.tv-sheet-in > .tv-item'));
+    // The label in a span of its own, so a long name (a TV action) stops at two lines.
+    for (const k of row.querySelectorAll('.k')) {
+      const text = k.firstChild;
+      if (!text || text.nodeType !== Node.TEXT_NODE) continue;
+      const lb = document.createElement('span');
+      lb.className = 'lb';
+      k.replaceChild(lb, text);
+      lb.append(text);
+    }
     $('.tv-sheet-in', el).append(row);
+    // The ends fade while there are more buttons that way.
+    const edges = () => {
+      row.classList.toggle('more-l', row.scrollLeft > 2);
+      row.classList.toggle('more-r', row.scrollLeft + row.clientWidth < row.scrollWidth - 2);
+    };
+    // Called when the row is moved (keepInView) as well as on scroll: WebKitGTK may not send the
+    // scroll event, or a frame, while the window isn't in front.
+    row.edges = edges;
+    row.addEventListener('scroll', edges);
+    edges();
   }
   function exitSheet(focusKey, kept) {
     const out = !android() || touchHere();
@@ -3968,7 +3989,7 @@
     const items = opts.map((o) => ({ label: o.label, sub: o.current ? t('Current') : o.def ? t('Default') : '', cls: o.current ? 'on' : '', icon: o.current ? 'check' : o.icon ? 'q-' + o.icon : '', focus: focusId ? o.id === focusId : !!o.current, run: () => quickPick(x, o) }));
     const h = x.head(st);
     // The strip's row stays above, smaller and dimmed, with the open item lit, as over a game.
-    const main = exitItems().map((it) => `<span class="tv-item${it.cls ? ' ' + it.cls : ''}${it.key === x.id ? ' opened' : ''}">${svg(it.icon)}<span class="k">${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span></span>`).join('');
+    const main = exitItems().map((it) => `<span class="tv-item${it.cls ? ' ' + it.cls : ''}${it.key === x.id ? ' opened' : ''}">${svg(it.icon)}<span class="k"><span class="lb">${esc(it.label)}</span>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span></span>`).join('');
     const head = `<div class="tv-exit-main" aria-hidden="true">${main}</div><h3>${esc(t(x.label))}${h ? `<small>${esc(h)}</small>` : ''}</h3>`;
     sheet('', items, 'tv-exit tv-exit-list' + (focusId ? ' kept' : ''), head);
     exitRow(topSheet());

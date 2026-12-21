@@ -31,6 +31,9 @@ body{font:500 20px/1.4 Figtree,system-ui,sans-serif;color:#F4F8FC}
 .tile .sub{font:600 17px Figtree,sans-serif;opacity:.72}
 .tile .sub:empty{display:none}
 .tile .sub{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+/* Fork: a long name (a TV action, a screen mode) stops at two lines instead of leaving the tile. */
+.tile .label,.tile .sub{flex:none}
+.tile .label{max-width:100%;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .tile.danger{color:#ff8a8a;background:#3a1c22}
 .tile.f{color:#05080d;background:#F4F8FC;transform:scale(1.06)}
 .tile.danger.f{background:#ffb4b4}
@@ -49,6 +52,9 @@ body{font:500 20px/1.4 Figtree,system-ui,sans-serif;color:#F4F8FC}
 .stage.subl-open #main-items .tile.opened .caret{display:block}
 /* Fork: the list slides sideways when it's wider than the screen (follow() in overlay.js). */
 #subl-items{overflow-x:auto;scrollbar-width:none;padding:12px;margin:-12px}
+#subl-items.more-r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 96px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 96px),transparent)}
+#subl-items.more-l{-webkit-mask-image:linear-gradient(90deg,transparent,#000 96px);mask-image:linear-gradient(90deg,transparent,#000 96px)}
+#subl-items.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 96px,#000 calc(100% - 96px),transparent);mask-image:linear-gradient(90deg,transparent,#000 96px,#000 calc(100% - 96px),transparent)}
 .subl-head{display:flex;align-items:baseline;gap:14px}
 .subl-title{font:700 semi-expanded 26px Archivo,sans-serif}
 .subl-group{font-size:19px;color:#a7b3c4}
