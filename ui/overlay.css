@@ -28,50 +28,11 @@ body{font:500 20px/1.4 Figtree,system-ui,sans-serif;color:#F4F8FC}
 .tile{position:relative;width:264px;height:150px;box-sizing:border-box;padding:22px 24px;border-radius:26px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;border:0;text-align:left;font:600 24px/1.2 Figtree,sans-serif;color:#F4F8FC;background:#1b2434;cursor:pointer;outline:none;flex:none;transition:width .22s ease,height .22s ease,padding .22s ease,font-size .22s ease,transform .12s ease,background .12s ease,color .12s ease}
 .tile svg{flex:none;transition:width .22s ease,height .22s ease}
 .tile .grow{flex:1}
-.tile .sub{font:600 17px Figtree,sans-serif;opacity:.72}
-.tile .sub:empty{display:none}
-.tile .sub{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-/* Fork: a long name (a TV action, a screen mode) stops at two lines instead of leaving the tile. */
-.tile .label,.tile .sub{flex:none}
 .tile .label{max-width:100%;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .tile.danger{color:#ff8a8a;background:#3a1c22}
 .tile.f{color:#05080d;background:#F4F8FC;transform:scale(1.06)}
 .tile.danger.f{background:#ffb4b4}
-.tile .caret{display:none;position:absolute;left:50%;bottom:-24px;margin-left:-14px;color:#34f2e8}
-/* Fork: an item's list open (Screen mode, TV): the main row slides up, smaller and dimmed, the list below it. */
-.subl-wrap{display:grid;grid-template-rows:0fr;transition:grid-template-rows .22s cubic-bezier(.2,.8,.2,1)}
-.subl{overflow:hidden;min-height:0;display:flex;flex-direction:column;gap:22px;padding:0 12px;margin:0 -12px}
-.stage.subl-open .subl-wrap{grid-template-rows:1fr}
-.stage.subl-open .subl{padding-top:38px;padding-bottom:12px}
-.stage.subl-open #main-items{gap:20px}
-.stage.subl-open #main-items .tile{width:212px;height:124px;padding:18px 20px;font-size:20px;color:#7f8a9b;background:#121925}
-.stage.subl-open #main-items .tile svg:not(.caret){width:32px;height:32px}
-.stage.subl-open #main-items .tile .sub{font-size:15px}
-.stage.subl-open #main-items .tile.danger{color:#8a5a60;background:#1d1316}
-.stage.subl-open #main-items .tile.opened{color:#F4F8FC;background:#26324a}
-.stage.subl-open #main-items .tile.opened .caret{display:block}
-/* Fork: the list slides sideways when it's wider than the screen (follow() in overlay.js). */
-#subl-items{overflow-x:auto;scrollbar-width:none;padding:12px;margin:-12px}
-#subl-items.more-r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 96px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 96px),transparent)}
-#subl-items.more-l{-webkit-mask-image:linear-gradient(90deg,transparent,#000 96px);mask-image:linear-gradient(90deg,transparent,#000 96px)}
-#subl-items.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 96px,#000 calc(100% - 96px),transparent);mask-image:linear-gradient(90deg,transparent,#000 96px,#000 calc(100% - 96px),transparent)}
-.subl-head{display:flex;align-items:baseline;gap:14px}
-.subl-title{font:700 semi-expanded 26px Archivo,sans-serif}
-.subl-group{font-size:19px;color:#a7b3c4}
-.subl .tile .label{font-size:28px}
-.subl .tile .badge{height:28px;padding:0 10px;border-radius:8px;display:grid;place-items:center;font:700 14px Figtree,sans-serif;border:1.5px solid currentColor;opacity:.8}
-.subl .tile .now{display:flex;align-items:center;gap:8px;font:600 17px Figtree,sans-serif;opacity:.8}
-.subl .tile .now::before{content:"";width:10px;height:10px;border-radius:50%;background:#34f2e8}
-.subl .tile.f .now::before{background:#0b7f86}
-.subl .tile.busy{opacity:.7}
-/* Fork: a TV control flashes when pressed, as the menu doesn't wait for the TV. */
-.subl .tile.hit{animation:hit .25s ease}
-@keyframes hit{50%{transform:scale(.97)}}
-.subl-msg{margin:0;min-height:26px;font-size:18px;color:#a7b3c4}
-.subl-msg.bad{color:#ff8a8a}
 .hints{position:absolute;left:96px;right:96px;bottom:48px;display:flex;gap:34px;font-size:18px;font-weight:600;color:#c9d3e0}
 .hints span{display:flex;align-items:center;gap:10px}
 .hints b{min-width:30px;height:30px;padding:0 6px;box-sizing:border-box;border-radius:15px;display:grid;place-items:center;font:800 15px Figtree,sans-serif;color:#05080d;background:#F4F8FC}
-.stage .for-subl,.stage.subl-open .for-main{display:none}
-.stage.subl-open .for-subl{display:flex}
-@media (prefers-reduced-motion: reduce){.tile,.tile svg,.dock,.subl-wrap,.art,.stage{transition:none}}
+@media (prefers-reduced-motion: reduce){.tile,.tile svg,.dock,.art,.stage{transition:none}}

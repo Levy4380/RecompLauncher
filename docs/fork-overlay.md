@@ -5,37 +5,21 @@ Notas del fork sobre el menú rápido que se abre durante una partida. Diseño a
 
 ## Cómo funciona hoy
 
-- **Apertura**: mantener View/Select (Create en PlayStation) o Ctrl+F12 mientras corre un juego.
+- **Apertura**: un toque del botón central (Xbox / PS / Home) o Ctrl+F12 mientras corre un juego.
+  - El botón actúa **al soltarlo**, no al apretarlo, y **solo si fue un toque**: menos de 500 ms y sin otro botón apretado en el medio (`GuideTap` en `src-tauri/src/pads.rs`; lo mismo en la lectura propia de la ventana, `guideAt` en `ui/tv.js`).
+  - Una pulsación larga no abre nada: es del módulo de joystick (joystick-mode-detector), que abre su propio menú con Guide mantenido 0,6 s.
+  - En Big Picture, el mismo toque abre y cierra la hoja de salida.
 - **Ventana**: `overlay`, creada a demanda por `src-tauri/src/ingame.rs` (`present_overlay`).
   - Sin decoración y siempre encima.
   - En Linux se pone en `set_fullscreen(true)` después de `show()`, porque GNOME Wayland ignora posición y tamaño (antes quedaba en 800×600).
 - **Fondo**: la ventana no es transparente en GNOME Wayland, así que no se ve el juego.
-  - En su lugar se muestra el arte del juego: el hero, en modo cover sobre toda la ventana, con degradé hacia la izquierda.
-  - El logo va arriba a la derecha.
-  - El arte viene de `overlay_art` (`lib.rs`), que usa `game_art`: primero las imágenes propias (Customize) y, si no hay, las del catálogo. Se envía como data URL y se cachea el último juego.
-- **Panel**: logo del juego (o su nombre), tiempo jugado y reloj arriba; abajo una fila de botones: Reanudar, los items compartidos (Modo de pantalla, TV) y Cerrar juego.
-- **Lista unificada** (`ui/quick-items.js`, lo cargan `overlay.html` e `index.html`): una sola definición de los items que comparten el overlay y la hoja de salida de Big Picture.
-  - Cada item: `id`, etiqueta (inglés, pasa por `t()`), icono, en qué sistema va (`here`), cómo leer su estado (`read`), si se muestra con ese estado (`shown`), su sublista (`options`), qué hace al elegir una opción (`pick`) y los textos mientras y después.
-  - Cada menú los dibuja a su manera y agrega los suyos: el overlay pone Reanudar antes y Cerrar juego después (fila con ◀ ▶, sublista abajo que se cierra con ▲); la salida pone Salir del modo Big Picture y Salir de RecompLauncher después (franja inferior, la sublista en la misma franja, B vuelve).
-  - Los estados se leen cada vez que se abre el menú, así la sublista aparece al instante. Un item que aparece o desaparece con su estado (la TV) redibuja la fila o la franja en el lugar.
-- **Modo de pantalla** (`fork_screens.rs`): lee `control-pantallas state --json` (grupo actual, sus modos y todos los grupos, cada uno con `id` y `name`) y cambia con `mode set ID`. Se compara y se manda el id; se muestra el nombre.
-  - Lista los modos del grupo actual y marca con un punto el actual y con un tag el predeterminado.
-  - B vuelve al menú principal.
-- **Controles**:
-  - Arriba/abajo mueve el foco: botón blanco con halo cian.
-  - A elige.
-  - B vuelve al juego (o al menú, si está en una sublista).
-  - Clic en el arte reanuda el juego.
+  - En su lugar se muestra el arte del juego: el hero, desenfocado sobre toda la ventana.
+  - El arte viene de `overlay_art` (`lib.rs`), que usa `game_art`: primero las imágenes propias (Customize) y, si no hay, las del catálogo. Se cachea al lanzar el juego.
+- **Panel**: logo del juego (o su nombre), tiempo jugado y reloj arriba; abajo una fila de botones: Reanudar y Cerrar juego.
+- **Pantallas y TV**: RecompLauncher ya no las toca. Lo gestiona todo el módulo de joystick (su menú rápido llama a control-pantallas y control-tv). Se quitaron `fork_screens.rs`, `fork_tv.rs` y `ui/quick-items.js`.
+- **Controles**: ◀ ▶ mueve el foco, A elige, B (o Menu / View) vuelve al juego. Clic en el arte reanuda el juego.
 - **Código UI**: `ui/overlay.html`, `ui/overlay.css`, `ui/overlay.js`. Textos en `ui/i18n/es.json`.
-- **TV** (`fork_tv.rs`): lee `control-tv state --json` (no habla con la TV, ~40 ms) y corre `control-tv action run ID`, solo con un id que la herramienta listó.
-  - La sublista empieza con Subir volumen, Bajar volumen, Apagar e Inicio (acciones `volumen-mas`, `volumen-menos`, `apagar`, `inicio`, con textos e iconos del launcher) si existen; después el resto de las acciones, por su `name`.
-  - Sin TV configurada o sin acciones, el item no aparece.
-  - Las acciones van en fila (una tras otra, en el orden apretado) y el menú no las espera: el volumen se puede apretar varias veces seguidas. Ninguna cierra el menú, tampoco Apagar.
-- **Sobre el launcher (Big Picture)**: no se usa este overlay. La hoja de salida (B en Inicio, o Guide) es una franja inferior transparente con degradé negro (`exitSheet` en `ui/tv.js`, `.tv-exit` en `ui/tv.css`): los items compartidos (Modo de pantalla y TV, Linux), Salir del modo Big Picture y Salir de RecompLauncher.
-  - Con el mismo aspecto que el overlay: botones cuadrados en una fila, blanco el enfocado; con una lista abierta, la fila queda arriba, más chica y atenuada, con el item abierto marcado, y la lista debajo en una sola fila que se desplaza de costado (`exitRow`, `.tv-exit-row`). La sombra sube más con la lista abierta para que se lea sobre cualquier página.
-  - En el overlay la lista también se desplaza de costado cuando no entra (`follow()` en `overlay.js`).
-  - En los dos, los bordes de una fila que no entra se desvanecen del lado donde hay más botones, y una etiqueta larga se corta en dos líneas con «…».
-  - Las salidas de la franja usan palabras cortas: Escritorio y Salir (el título de la franja ya dice qué se deja).
+- **Sobre el launcher (Big Picture)**: no se usa este overlay. La hoja de salida (B en Inicio, o un toque de Guide) es una franja inferior transparente con degradé negro (`exitSheet` en `ui/tv.js`, `.tv-exit` en `ui/tv.css`): Escritorio (Salir del modo Big Picture) y Salir.
 
 ## Rediseño pedido (2026-12-20)
 
@@ -56,8 +40,8 @@ Propuesta en el mismo canvas, fila "Propuesta".
 
 ## Cuestiones abiertas
 
-- [x] Acciones de `control-tv` en el menú: item TV en el overlay y en la salida de Big Picture, con volumen, apagar e inicio primero y el resto de las acciones después.
-- [x] Una sola lista de opciones para el overlay y la salida de Big Picture (`ui/quick-items.js`).
+- [x] Acciones de `control-tv` y modos de pantalla en el menú (2026-12-20/21). **Quitado el 2026-12-21**: pasan al módulo de joystick.
+- [x] Guide al soltar y solo con un toque, para no chocar con la pulsación larga del módulo de joystick (2026-12-21).
 - [x] ¿El atajo F12 / View + RB para capturas sigue funcionando aunque no esté en el menú? Sí: `pads.rs` y `ingame.rs` lo siguen manejando.
 - [ ] 
 

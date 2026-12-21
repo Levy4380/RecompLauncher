@@ -3641,16 +3641,8 @@
     if (down) down.style.opacity = y > 60 ? '0' : '';
   }
   function keepInView(el, instant) {
-    // Fork: the way out's row slides sideways (exitRow). At once: WebKitGTK drops a smooth scroll
-    // here when the focused tile starts growing.
-    const strip = el.closest('.tv-exit-row');
-    if (strip) {
-      const left = el.offsetLeft - strip.offsetLeft;
-      if (left < strip.scrollLeft + 24) strip.scrollLeft = Math.max(0, left - 24);
-      else if (left + el.offsetWidth > strip.scrollLeft + strip.clientWidth - 24) strip.scrollLeft = left + el.offsetWidth - strip.clientWidth + 24;
-      if (strip.edges) strip.edges();
-      return;
-    }
+    // Fork: the way out's row (exitRow) always fits: nothing to bring into view.
+    if (el.closest('.tv-exit-row')) return;
     // In the setup steps, the list scrolls inside its page: the focused item is brought into it.
     const inputs = el.closest('.ss-scroll');
     if (inputs) {
@@ -3889,34 +3881,23 @@
     if (TV.view === 'gsaves') loadGameSaves(TV.arg);
   }
 
-  // Fork: the way out, from B on Home or the Guide button: a strip along the bottom over the page,
-  // see-through with a black shade to read on. The shared quick menu items first (quick-items.js:
-  // Screen mode and the TV, Linux), then Leave Big Picture mode and Quit. B or Guide closes it.
-  for (const [k, v] of Object.entries(window.QuickItems ? QuickItems.icons : {})) ICON['q-' + k] = v;
-  // Each shared item's last state (undefined: never read, null: it failed), read each time the strip opens.
-  const QS = {};
-  let quickBusy = false;
-  const quickHere = () => (window.QuickItems && !android() ? QuickItems.here({ os: S.os }) : []);
-  const quickShown = () => quickHere().filter((x) => x.shown(QS[x.id] ?? null));
-  // The strip's own items, with the shared ones first: drawn as the row, and dimmed above an open list.
+  // Fork: the way out, from B on Home or a tap of the Guide button: a strip along the bottom over the
+  // page, see-through with a black shade to read on: Leave Big Picture mode and Quit. B or Guide closes
+  // it. The screens and the TV are the joystick module's (its own menu), not the launcher's.
   function exitItems() {
     const out = !android() || touchHere();
-    const shared = quickShown().map((x) => ({ key: x.id, label: t(x.label), sub: x.sub(QS[x.id] ?? null), icon: 'q-' + x.icon, run: () => quickListSheet(x) }));
     return [
-      ...shared,
       // Short words on the way out: the tiles are small, and the strip's title already says what they leave.
       ...(out ? [{ key: 'leave', label: android() ? t('Leave Big Picture mode') : t('Desktop'), icon: 'chevL', run: () => leave() }] : []),
       { key: 'quit', label: t('Quit'), icon: 'close', cls: 'danger', run: () => invoke('quit_launcher').catch(fail) },
     ];
   }
-  // Fork: like the quick menu over a game (overlay.css), the strip's buttons sit in one row that slides
-  // sideways to keep the focused one in sight, so a long list (the TV's actions) never climbs out of
-  // the shade it's read on.
+  // Fork: like the quick menu over a game (overlay.css), the strip's buttons sit in one row.
   function exitRow(el) {
     const row = document.createElement('div');
     row.className = 'tv-exit-row';
     row.append(...el.querySelectorAll('.tv-sheet-in > .tv-item'));
-    // The label in a span of its own, so a long name (a TV action) stops at two lines.
+    // The label in a span of its own, so a long one stops at two lines.
     for (const k of row.querySelectorAll('.k')) {
       const text = k.firstChild;
       if (!text || text.nodeType !== Node.TEXT_NODE) continue;
@@ -3926,100 +3907,12 @@
       lb.append(text);
     }
     $('.tv-sheet-in', el).append(row);
-    // The ends fade while there are more buttons that way.
-    const edges = () => {
-      row.classList.toggle('more-l', row.scrollLeft > 2);
-      row.classList.toggle('more-r', row.scrollLeft + row.clientWidth < row.scrollWidth - 2);
-    };
-    // Called when the row is moved (keepInView) as well as on scroll: WebKitGTK may not send the
-    // scroll event, or a frame, while the window isn't in front.
-    row.edges = edges;
-    row.addEventListener('scroll', edges);
-    edges();
   }
-  function exitSheet(focusKey, kept) {
+  function exitSheet() {
     const out = !android() || touchHere();
-    const items = exitItems();
-    items.forEach((x) => { x.focus = x.key === focusKey; });
-    sheet(out ? t('Leave Big Picture mode') : t('Quit RecompLauncher'), items, 'tv-exit' + (kept ? ' kept' : ''));
+    sheet(out ? t('Leave Big Picture mode') : t('Quit RecompLauncher'), exitItems(), 'tv-exit');
     exitRow(topSheet());
     TV.sheet.exit = true;
-    TV.sheet.exitMain = true;
-    if (!kept) readQuick();
-  }
-  // The shared items' states, so a list shows at once when picked. One that comes in changes its line
-  // in the strip, or draws the strip again in place when it brings an item in or takes one out (the
-  // TV with no actions isn't on it).
-  function readQuick() {
-    for (const x of quickHere()) {
-      const was = quickShown().map((y) => y.id).join();
-      x.read().then((st) => { QS[x.id] = st; }, () => { QS[x.id] = null; }).then(() => quickCame(x, was));
-    }
-  }
-  function quickCame(x, was) {
-    const el = topSheet();
-    if (!el || !TV.sheet || !TV.sheet.exitMain) return;
-    if (quickShown().map((y) => y.id).join() !== was) return redrawExit();
-    const i = TV.sheet.items.findIndex((it) => it.key === x.id);
-    const k = i >= 0 && $(`[data-sheet="${i}"] .k`, el);
-    if (!k) return;
-    let small = $('small', k);
-    if (!small) { small = document.createElement('small'); k.append(small); }
-    small.textContent = x.sub(QS[x.id] ?? null);
-  }
-  function redrawExit() {
-    const f = focused();
-    const i = f && f.dataset.sheet !== undefined ? Number(f.dataset.sheet) : -1;
-    const key = i >= 0 ? TV.sheet.items[i].key : '';
-    const prev = TV.sheet.prev;
-    topSheet().remove();
-    TV.sheet = null;
-    exitSheet(key, true);
-    TV.sheet.prev = prev;
-  }
-  // A shared item's list, in the same strip: A picks, B goes back to the way out. The TV's controls
-  // keep the strip open and don't wait for each other, so Volume up can be pressed again at once.
-  async function quickListSheet(x, focusId) {
-    let st = QS[x.id];
-    if (!st) {
-      try { st = QS[x.id] = await x.read(); } catch (e) { fail(e); return exitSheet(x.id); }
-    }
-    const opts = x.options(st);
-    if (!opts.length) { toast(t(x.empty)); return exitSheet(x.id); }
-    const items = opts.map((o) => ({ label: o.label, sub: o.current ? t('Current') : o.def ? t('Default') : '', cls: o.current ? 'on' : '', icon: o.current ? 'check' : o.icon ? 'q-' + o.icon : '', focus: focusId ? o.id === focusId : !!o.current, run: () => quickPick(x, o) }));
-    const h = x.head(st);
-    // The strip's row stays above, smaller and dimmed, with the open item lit, as over a game.
-    const main = exitItems().map((it) => `<span class="tv-item${it.cls ? ' ' + it.cls : ''}${it.key === x.id ? ' opened' : ''}">${svg(it.icon)}<span class="k"><span class="lb">${esc(it.label)}</span>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span></span>`).join('');
-    const head = `<div class="tv-exit-main" aria-hidden="true">${main}</div><h3>${esc(t(x.label))}${h ? `<small>${esc(h)}</small>` : ''}</h3>`;
-    sheet('', items, 'tv-exit tv-exit-list' + (focusId ? ' kept' : ''), head);
-    exitRow(topSheet());
-    TV.sheet.keep = true;
-    TV.sheet.exit = true;
-    TV.sheet.back = () => { closeSheet(); exitSheet(x.id); return true; };
-  }
-  async function quickPick(x, o) {
-    if (o.current && x.already) return toast(x.already(o));
-    if (x.together) {
-      const doing = x.doing(o);
-      if (doing) toast(doing);
-      x.pick(o).then(() => { const m = x.done(o); if (m) toast(m); }, fail);
-      return;
-    }
-    if (quickBusy) return;
-    quickBusy = true;
-    toast(x.doing(o));
-    try {
-      const st = await x.pick(o);
-      if (st) QS[x.id] = st;
-      toast(x.done(o));
-    } catch (e) { fail(e); }
-    quickBusy = false;
-    // Drawn again in place, with the new current one marked.
-    const el = topSheet();
-    if (!el || !el.classList.contains('tv-exit-list')) return;
-    el.remove();
-    TV.sheet = null;
-    quickListSheet(x, o.id);
   }
 
   function tab(step) {
@@ -4681,6 +4574,7 @@
   const STD = { 0: 'a', 1: 'b', 2: 'x', 3: 'y', 4: 'lb', 5: 'rb', 6: 'lt', 7: 'rt', 8: 'view', 9: 'menu', 10: 'ls', 11: 'rs', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 16: 'guide' };
   const held = {};
   const menuAt = {};
+  const guideAt = {};
   let menuMissed = false;
   let rep = { b: null, t: 0, n: 0 };
   // A backup for when the launcher's own controller reading isn't there. A timer, not every frame,
@@ -4713,6 +4607,7 @@
   let afresh = false;
   function leftToCore() {
     for (const k in menuAt) delete menuAt[k];
+    for (const k in guideAt) delete guideAt[k];
     rep = { b: null, t: 0, n: 0 };
     afresh = true;
   }
@@ -4722,7 +4617,7 @@
     // A Menu hold counts only if it's watched whole, like the core's: while the window isn't reading
     // (no focus, minimized, a game reading the controller) it sees no press start or end, so it
     // starts over, and a Menu already down when it reads again isn't timed.
-    if (!document.hasFocus() || S.away || (S.running.size && !padBack)) { for (const k in menuAt) delete menuAt[k]; menuMissed = true; return; }
+    if (!document.hasFocus() || S.away || (S.running.size && !padBack)) { for (const k in menuAt) delete menuAt[k]; for (const k in guideAt) delete guideAt[k]; menuMissed = true; return; }
     const seen = new Set();
     for (const gp of navigator.getGamepads()) {
       if (!gp) continue;
@@ -4742,7 +4637,12 @@
       if (afresh) { held[k] = now; continue; }
       held[k] = held[k] || {};
       padAt = gp.timestamp || performance.now();
-      for (const b of Object.keys(now)) if (!held[k][b]) { pad(b, kind); if (['up', 'down', 'left', 'right'].includes(b)) rep = { b, t: performance.now(), n: 0 }; if (b === 'menu' && !menuMissed) menuAt[k] = performance.now(); }
+      // Fork: Guide acts as it's let go, and only for a tap (under half a second) with nothing else
+      // pressed, as in the core (pads::GuideTap): holding it is the joystick module's.
+      if (now.guide && !held[k].guide) guideAt[k] = performance.now();
+      if (now.guide && Object.keys(now).some((b) => b !== 'guide' && !held[k][b])) delete guideAt[k];
+      if (!now.guide && k in guideAt) { const t = performance.now() - guideAt[k]; delete guideAt[k]; if (t < 500) pad('guide', kind); }
+      for (const b of Object.keys(now)) if (!held[k][b] && b !== 'guide') { pad(b, kind); if (['up', 'down', 'left', 'right'].includes(b)) rep = { b, t: performance.now(), n: 0 }; if (b === 'menu' && !menuMissed) menuAt[k] = performance.now(); }
       // Menu held for a second or two and let go switches the view, as in the core (pads::MenuHold):
       // not while it's held, since holding Start for 3 seconds turns some controllers off.
       if (!now.menu && k in menuAt) { const t = performance.now() - menuAt[k]; delete menuAt[k]; if (t > 900 && t < 2500) pad('menu-hold', kind); }
@@ -4755,7 +4655,7 @@
     afresh = false;
     // A controller that's gone takes what it held with it: its place in the list can come back
     // (for it, turned on again, or another) with nothing held.
-    for (const k in held) if (!seen.has(Number(k))) { delete held[k]; delete menuAt[k]; }
+    for (const k in held) if (!seen.has(Number(k))) { delete held[k]; delete menuAt[k]; delete guideAt[k]; }
   }
   // Asked again once the window listens, for a change between the first answer and then.
   Promise.all([padsAnswer, padsHeard]).then(() => invoke('pads_window_off')).then((off) => { if (padsSaid === null) padsSaid = !!off; }, () => {}).then(padsChanged);

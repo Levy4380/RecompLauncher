@@ -215,6 +215,32 @@ impl MenuHold {
     }
 }
 
+/// Fork: the Guide button (Xbox, PS, Home) acts as it's let go, and only for a tap: holding it is
+/// the joystick module's (it opens its own menu on a 0.6 s hold), so a long press opens nothing here.
+/// Another button pressed while it's down makes it a chord (Guide + Start, say), not a tap.
+#[derive(Default)]
+struct GuideTap(Option<(std::time::Instant, &'static str)>);
+
+impl GuideTap {
+    /// This long or longer is a hold, not a tap.
+    const LONGEST: std::time::Duration = std::time::Duration::from_millis(500);
+
+    fn down(&mut self, at: std::time::Instant, kind: &'static str) {
+        self.0 = Some((at, kind));
+    }
+
+    /// Some other button went down with it.
+    fn cancel(&mut self) {
+        self.0 = None;
+    }
+
+    /// Guide was let go: the controller's kind, if that was a tap.
+    fn up(&mut self, at: std::time::Instant) -> Option<&'static str> {
+        let (since, kind) = self.0.take()?;
+        (at.saturating_duration_since(since) < Self::LONGEST).then_some(kind)
+    }
+}
+
 struct Open {
     pad: *mut sdl::SDL_Gamepad,
     name: String,
@@ -524,6 +550,7 @@ pub fn start(app: AppHandle) {
         use std::time::{Duration, Instant};
         let mut view_held = false;
         let mut menu = MenuHold::default();
+        let mut guide = GuideTap::default();
         let mut last_dir = Instant::now();
         let mut last_name = "";
         // A direction held down repeats, like a keyboard: after 0.4 s, then every 0.12 s.
@@ -568,6 +595,12 @@ pub fn start(app: AppHandle) {
                     view_held = false;
                     continue;
                 }
+                Ev::Up("guide") => {
+                    if let Some(k) = guide.up(Instant::now()) {
+                        guide_tapped(&app, k);
+                    }
+                    continue;
+                }
                 Ev::Up(n) => {
                     if n == "menu" {
                         if let Some(k) = menu.up(Instant::now()) {
@@ -605,15 +638,27 @@ pub fn start(app: AppHandle) {
                 ingame::take_screenshot(&app);
                 continue;
             }
-            // Fork: the Guide button (Xbox, PS, Home) opens the quick menu while a game runs, and closes
-            // it again. Steam and the Xbox Game Bar may keep that button for themselves: Ctrl+F12 still works.
-            if playing && name == "guide" && QUICK_MENU.load(Ordering::Relaxed) {
-                ingame::toggle_overlay(&app);
+            // Fork: Guide waits to be let go (see GuideTap).
+            if name == "guide" {
+                guide.down(Instant::now(), kind);
                 continue;
             }
+            guide.cancel();
             send(&app, name, kind);
         }
     });
+}
+
+/// Fork: a tap of Guide opens the quick menu while a game runs, and closes it again; otherwise it goes
+/// to the launcher's window (Big Picture's way out). Steam and the Xbox Game Bar may keep that button
+/// for themselves: Ctrl+F12 still works.
+fn guide_tapped(app: &AppHandle, kind: &'static str) {
+    let playing = !app.state::<App>().running.lock().unwrap().is_empty();
+    if playing && QUICK_MENU.load(Ordering::Relaxed) {
+        ingame::toggle_overlay(app);
+        return;
+    }
+    send(app, "guide", kind);
 }
 
 /// A button held since before the launcher's window got focus presses nothing there. The quick
@@ -972,6 +1017,27 @@ mod tests {
         assert!(a.moved(A::RIGHT_TRIGGER, 0).is_empty());
         assert_eq!(a.moved(A::RIGHT_TRIGGER, 32767), vec![(true, "rt")]);
         assert_eq!(a.moved(A::RIGHT_TRIGGER, 0), vec![(false, "rt")]);
+    }
+
+    #[test]
+    fn guide_acts_only_for_a_tap_when_let_go() {
+        use std::time::{Duration, Instant};
+        let t = Instant::now();
+        let after = |ms| t + Duration::from_millis(ms);
+        let mut g = GuideTap::default();
+        g.down(t, "ps");
+        assert_eq!(g.up(after(200)), Some("ps"));
+        // Let go once: a second release does nothing.
+        assert_eq!(g.up(after(250)), None);
+        // Held: the joystick module's.
+        g.down(t, "xbox");
+        assert_eq!(g.up(after(500)), None);
+        g.down(t, "xbox");
+        assert_eq!(g.up(after(2000)), None);
+        // A chord with another button.
+        g.down(t, "xbox");
+        g.cancel();
+        assert_eq!(g.up(after(100)), None);
     }
 
     /// Issue #1177: holding Start for 3 seconds turns an 8BitDo controller off; it mustn't switch
