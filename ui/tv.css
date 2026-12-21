@@ -1437,10 +1437,14 @@ body.light .tv-nav{background:rgba(var(--tvrgb2),.9)}
    one row, white when focused. With a list open the row stays above it, smaller and dimmed, and the
    shade reaches higher to hold both. */
 .tv-sheet.tv-exit{align-items:flex-end;justify-content:stretch;background:linear-gradient(0deg,rgba(5,8,13,.97) 0%,rgba(5,8,13,.9) 30%,rgba(5,8,13,.5) 52%,rgba(5,8,13,0) 75%)}
-.tv-sheet.tv-exit .tv-sheet-in{width:100%;height:auto;box-sizing:border-box;padding:0 96px 84px;flex-direction:column;align-items:stretch;gap:22px;background:none;border:0;box-shadow:none;overflow:visible;color:#F4F8FC;animation:tv-exit-up .3s cubic-bezier(.2,.8,.2,1) both}
+.tv-sheet.tv-exit .tv-sheet-in{position:relative;width:100%;height:auto;box-sizing:border-box;padding:0 96px 110px;flex-direction:column;align-items:stretch;gap:22px;background:none;border:0;box-shadow:none;overflow:visible;color:#F4F8FC;animation:tv-exit-up .3s cubic-bezier(.2,.8,.2,1) both}
 .tv-sheet.tv-exit h3{margin:0;display:flex;align-items:baseline;gap:14px;font:700 semi-expanded 26px Archivo,sans-serif;color:#F4F8FC}
 .tv-sheet.tv-exit h3 small{font:500 19px Figtree,sans-serif;color:#a7b3c4}
 .tv-exit-row{display:flex;gap:24px}
+/* The buttons' guide, where it sits over a game (overlay.css .hints). */
+.tv-exit-hints{position:absolute;left:96px;right:96px;bottom:44px;display:flex;gap:34px;font-size:18px;font-weight:600;color:#c9d3e0}
+.tv-exit-hints span{display:flex;align-items:center;gap:10px;white-space:nowrap}
+.tv-exit-hints .glyph{width:34px;height:34px;color:#F4F8FC}
 .tv-sheet.tv-exit .tv-item{position:relative;width:264px;height:150px;min-height:0;box-sizing:border-box;padding:22px 24px;flex:none;flex-direction:column;align-items:flex-start;gap:6px;border:0;border-radius:26px;font:600 24px/1.2 Figtree,sans-serif;color:#F4F8FC;background:#1b2434;backdrop-filter:none;transition:transform .12s ease,background .12s ease,color .12s ease}
 .tv-sheet.tv-exit .tv-item svg{width:52px;height:52px;color:inherit}
 .tv-sheet.tv-exit .tv-item .k{flex:1;justify-content:flex-end;gap:4px;width:100%;min-height:0}

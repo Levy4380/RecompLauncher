@@ -3887,7 +3887,7 @@
   function exitItems() {
     const out = !android() || touchHere();
     return [
-      // Short words on the way out: the tiles are small, and the strip's title already says what they leave.
+      // Short words on the way out: the tiles are small, and what they leave is plain from where you are.
       ...(out ? [{ key: 'leave', label: android() ? t('Leave Big Picture mode') : t('Desktop'), icon: 'chevL', run: () => leave() }] : []),
       { key: 'quit', label: t('Quit'), icon: 'close', cls: 'danger', run: () => invoke('quit_launcher').catch(fail) },
     ];
@@ -3908,10 +3908,19 @@
     }
     $('.tv-sheet-in', el).append(row);
   }
+  // Fork: the buttons' guide under the row, as over a game: small, on the shade, with no bar.
+  function exitHints(el) {
+    const list = [['dpad', t('Move')], ['a', t('Select')], ['b', t('Back')]];
+    const foot = document.createElement('footer');
+    foot.className = 'tv-exit-hints';
+    foot.innerHTML = list.map(([k, l]) => `<span>${glyph(k)}${esc(l)}</span>`).join('');
+    $('.tv-sheet-in', el).append(foot);
+  }
   function exitSheet() {
-    const out = !android() || touchHere();
-    sheet(out ? t('Leave Big Picture mode') : t('Quit RecompLauncher'), exitItems(), 'tv-exit');
+    // No title over the row, as over a game: the buttons say it all.
+    sheet('', exitItems(), 'tv-exit', ' ');
     exitRow(topSheet());
+    exitHints(topSheet());
     TV.sheet.exit = true;
   }
 

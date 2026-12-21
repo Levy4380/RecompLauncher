@@ -20,6 +20,7 @@ Notas del fork sobre el menú rápido que se abre durante una partida. Diseño a
 - **Controles**: ◀ ▶ mueve el foco, A elige, B (o Menu / View) vuelve al juego. Clic en el arte reanuda el juego.
 - **Código UI**: `ui/overlay.html`, `ui/overlay.css`, `ui/overlay.js`. Textos en `ui/i18n/es.json`.
 - **Sobre el launcher (Big Picture)**: no se usa este overlay. La hoja de salida (B en Inicio, o un toque de Guide) es una franja inferior transparente con degradé negro (`exitSheet` en `ui/tv.js`, `.tv-exit` en `ui/tv.css`): Escritorio (Salir del modo Big Picture) y Salir.
+  - Con el aspecto del overlay: sin título, botones cuadrados en una fila a la misma altura y la guía de botones debajo (◀ ▶ Mover, A Seleccionar, B Atrás), con los íconos del mando en uso (`exitHints`, `.tv-exit-hints`).
 
 ## Rediseño pedido (2026-12-20)
 
