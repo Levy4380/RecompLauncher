@@ -1405,9 +1405,10 @@ pub fn app_data() -> Option<PathBuf> {
 /// already write or ship a top-level `userdata` (the same folder as `UserData` on Windows).
 pub const DATA_DIR: &str = "recompdata";
 
-/// `{data}` for a game in `install`.
+/// `{data}` for a game in `install`. Fork: in the builds folder when the player picked one
+/// (library::data_place), else inside the game's folder.
 pub fn data_dir(install: &Path) -> PathBuf {
-    install.join(DATA_DIR)
+    crate::library::noted_data_place(install).unwrap_or_else(|| install.join(DATA_DIR))
 }
 
 pub fn fill(t: &str, install: &Path, game: Option<&Path>) -> String {

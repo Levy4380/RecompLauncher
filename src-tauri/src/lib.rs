@@ -943,6 +943,8 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         unpacked: prev.as_ref().map(|p| p.unpacked).unwrap_or(false),
         from_appimage: prev.as_ref().map(|p| p.from_appimage.clone()).unwrap_or_default(),
         input_checks: prev.as_ref().map(|p| p.input_checks.clone()).unwrap_or_default(),
+        // Fork: a release install is never the player's own version (a local game isn't installed over).
+        release: None,
     };
     {
         let mut l = st.lib.lock().unwrap();
@@ -1639,6 +1641,10 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
     }
     let libs = st.lib.lock().unwrap().settings.all_libraries();
     let Some(g) = st.lib.lock().unwrap().installed.get(&id).cloned() else { return Ok(json!({})) };
+    // Fork: a game on the player's own version uninstalls its release install, and the build its
+    // own version made; the player's folder stays as it is.
+    let data = profile::data_dir(&g.path);
+    let g = adopt::release_version(&g).unwrap_or(g);
     // Still open outside the launcher (or still closing): Windows won't let its files go.
     if delete_files && g.exe.as_ref().map(|e| already_open(&if e.is_absolute() { e.clone() } else { g.path.join(e) })).unwrap_or(false) {
         return Err(Error::Msg(format!("{} is still open. Close it, then uninstall it.", g.name)));
@@ -1698,7 +1704,13 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
             }
         }
         if ok && !keep_failed {
+            // Fork: its build in the builds folder goes with it (Settings → Builds Folder).
+            let builds = st.lib.lock().unwrap().settings.builds_dir.clone();
+            let in_builds = builds.is_some_and(|b| data.starts_with(&b)) && !data.starts_with(&g.path);
             left = remove_game_folder(&g.path);
+            if in_builds {
+                left.extend(remove_game_folder(&data));
+            }
         } else if g.path.is_dir() {
             copy_stuck = keep_failed && !saves_stuck;
             kept = true;
@@ -6626,7 +6638,7 @@ fn drop_editions(g: &mut Installed, all: &[games::Game], keep: &str) -> Vec<Path
     moved
 }
 
-fn profile_of(st: &App, id: &str, g: &Installed) -> Option<profile::Profile> {
+pub(crate) fn profile_of(st: &App, id: &str, g: &Installed) -> Option<profile::Profile> {
     let cat = cached_catalog(st);
     let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
     profile::find_for(g, &entry).map(|mut p| {
@@ -10551,7 +10563,7 @@ fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
     if settings.library_dir.as_os_str().is_empty() || !settings.library_dir.is_absolute() {
         return Err(Error::Msg("Pick a folder for the library.".into()));
     }
-    if settings.library_dirs.iter().chain(settings.rom_dirs.iter()).any(|d| !d.is_absolute()) {
+    if settings.library_dirs.iter().chain(settings.rom_dirs.iter()).chain(settings.builds_dir.iter()).any(|d| !d.is_absolute()) {
         return Err(Error::Msg("Pick folders, not names.".into()));
     }
     let mut l = st.lib.lock().unwrap();
@@ -12363,7 +12375,7 @@ pub fn run() {
             convert_cancel, looks_info, set_look, look_picture, ui_data,
             reset_settings, tray::tray_words, tray::quit_launcher, ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, prof::prof_card, prof::prof_board, prof::prof_places, prof::prof_locker, prof::prof_change, prof::prof_picture, prof::prof_report, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,
             cloud::saves_check, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_share, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, latest_counts, team_notes, trending, ig_info, ig_view, usage::pc_specs, usage::recomp_request,
-            adopt::adopt_scan, adopt::migrate_scan, adopt::migrate_pick, adopt::adopt_pick, adopt::adopt_add, adopt::adopt_check, adopt::set_project, usage::usage_hello, usage::usage_event, usage::data_ids, usage::reset_ids, ping::usage_open, ping::usage_mode, usage::run_report, cloud::inbox, cloud::inbox_done, cloud::betas, cloud::beta_join, cloud::beta_leave, launcher_notes, scan_info, devtools::dev_add, devtools::add_any, devtools::dev_check, devtools::dev_starter, fs_places, fs_list, fs_extract, gb_mods, gb_mod, gb_install
+            adopt::adopt_scan, adopt::migrate_scan, adopt::migrate_pick, adopt::adopt_pick, adopt::adopt_add, adopt::adopt_check, adopt::set_project, adopt::use_own_version, adopt::use_release_version, adopt::build_again, usage::usage_hello, usage::usage_event, usage::data_ids, usage::reset_ids, ping::usage_open, ping::usage_mode, usage::run_report, cloud::inbox, cloud::inbox_done, cloud::betas, cloud::beta_join, cloud::beta_leave, launcher_notes, scan_info, devtools::dev_add, devtools::add_any, devtools::dev_check, devtools::dev_starter, fs_places, fs_list, fs_extract, gb_mods, gb_mod, gb_install
         ])
         .build(tauri::generate_context!())
         .expect("RecompLauncher couldn't start")

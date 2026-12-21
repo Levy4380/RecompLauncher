@@ -250,6 +250,10 @@ pub struct Installed {
     /// file, unchanged since, doesn't read it all again (a Switch 2 package is over 20 GB).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub input_checks: BTreeMap<String, CopyCheck>,
+    /// Fork: a catalog game playing the player's own version from a folder of theirs (Use Your Own
+    /// Version): the release install set aside, as it was, for Back to the Release.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<Box<Installed>>,
 }
 
 /// How a game was set up in a library from before format 3, kept until the launcher has read it
@@ -342,6 +346,10 @@ pub struct Settings {
     /// A folder the player picked for the copies of their saves (none: the launcher's own).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_dir: Option<PathBuf>,
+    /// Fork: where each game's `{data}` goes, as `<builds_dir>/<id>` (none: inside the game's own
+    /// folder, as `recompdata`). Keeps what Easy Setup builds apart from the release's files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub builds_dir: Option<PathBuf>,
     /// TV mode's size: "small", "medium" or "large" (empty: picked from the screen).
     #[serde(default)]
     pub tv_size: String,
@@ -473,6 +481,7 @@ impl Default for Settings {
             notify_owned: false,
             backup_before_update: true,
             save_dir: None,
+            builds_dir: None,
             tv_size: String::new(),
             tv_monitor: String::new(),
             sounds: true,
@@ -778,6 +787,28 @@ pub fn add_library_for_tests(lib: &Path) {
     LIBRARIES.write().unwrap().push(lib.to_path_buf());
 }
 
+/// Fork: each game's `{data}` folder when it isn't the usual one inside its folder, by the game's
+/// folder (profile::data_dir is given only that). Library::note_data_places keeps it.
+static DATA_PLACES: std::sync::RwLock<Vec<(PathBuf, PathBuf)>> = std::sync::RwLock::new(Vec::new());
+
+/// Fork: where a game's `{data}` goes when the player picked a builds folder: `<builds>/<id>`. A
+/// game already built inside its own folder (a real `recompdata` there, not a link) keeps it there:
+/// its build isn't moved, and isn't built again. None: the usual place.
+pub fn data_place(g: &Installed, builds: Option<&Path>) -> Option<PathBuf> {
+    let builds = builds.filter(|b| !b.as_os_str().is_empty())?;
+    let inside = g.path.join(crate::profile::DATA_DIR);
+    let built_inside = std::fs::symlink_metadata(&inside).is_ok_and(|m| m.is_dir());
+    if built_inside {
+        return None;
+    }
+    Some(builds.join(folder_name(&g.id)))
+}
+
+/// Fork: the `{data}` folder noted for the game in `install`, if it has one of its own.
+pub fn noted_data_place(install: &Path) -> Option<PathBuf> {
+    DATA_PLACES.read().unwrap().iter().find(|(game, _)| same_path(game, install)).map(|(_, data)| data.clone())
+}
+
 /// A game's folder right inside one of the player's libraries, where the launcher made it.
 pub fn in_library(game: &Path) -> bool {
     let Some(parent) = game.parent() else { return false };
@@ -882,7 +913,16 @@ impl Library {
         }
         prune_broken(dir);
         l.tidy_paths();
+        l.note_data_places();
         l
+    }
+
+    /// Fork: every game's `{data}` folder, as profile::data_dir reads it, worked out again from
+    /// this list. Run whenever the list is read or saved, so a game added, moved or set to its own
+    /// version finds its build where the next setup or Play looks.
+    pub fn note_data_places(&self) {
+        let places = self.installed.values().filter_map(|g| data_place(g, self.settings.builds_dir.as_deref()).map(|d| (g.path.clone(), d))).collect();
+        *DATA_PLACES.write().unwrap() = places;
     }
 
     /// What the window tells the player when the list couldn't be read as the launcher started:
@@ -944,7 +984,9 @@ impl Library {
         std::fs::create_dir_all(dir)?;
         let tmp = dir.join("library.json.tmp");
         std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
-        std::fs::rename(tmp, dir.join("library.json"))
+        std::fs::rename(tmp, dir.join("library.json"))?;
+        self.note_data_places();
+        Ok(())
     }
 
     /// Games whose folder can't be found right now: deleted, or on a drive that isn't connected.
@@ -1661,5 +1703,60 @@ mod copy_check_tests {
         std::fs::remove_file(&nup).unwrap();
         assert_eq!(check.still(&nup), None);
         let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+// Fork: each game's {data} in the builds folder (Settings → Builds Folder).
+#[cfg(test)]
+mod data_place_tests {
+    use super::*;
+
+    fn folder(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-data-place-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn without_a_builds_folder_data_stays_inside_the_game() {
+        let g = Installed { id: "game".into(), path: folder("none"), ..Default::default() };
+        assert_eq!(data_place(&g, None), None);
+    }
+
+    #[test]
+    fn with_a_builds_folder_data_goes_there_by_id() {
+        let builds = folder("builds");
+        let g = Installed { id: "my game".into(), path: folder("game"), ..Default::default() };
+        assert_eq!(data_place(&g, Some(&builds)), Some(builds.join("my-game")));
+    }
+
+    #[test]
+    fn a_game_already_built_inside_its_folder_keeps_its_build() {
+        let game = folder("built");
+        std::fs::create_dir_all(game.join(crate::profile::DATA_DIR)).unwrap();
+        let g = Installed { id: "game".into(), path: game, ..Default::default() };
+        assert_eq!(data_place(&g, Some(&folder("builds2"))), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_inside_the_game_does_not_count_as_its_build() {
+        let game = folder("linked");
+        let builds = folder("builds3");
+        std::os::unix::fs::symlink(builds.join("game"), game.join(crate::profile::DATA_DIR)).unwrap();
+        let g = Installed { id: "game".into(), path: game, ..Default::default() };
+        assert_eq!(data_place(&g, Some(&builds)), Some(builds.join("game")));
+    }
+
+    #[test]
+    fn profile_data_dir_reads_the_noted_place() {
+        let builds = folder("builds4");
+        let game = folder("noted");
+        let mut l = Library::default();
+        l.settings.builds_dir = Some(builds.clone());
+        l.installed.insert("noted".into(), Installed { id: "noted".into(), path: game.clone(), ..Default::default() });
+        l.note_data_places();
+        assert_eq!(crate::profile::data_dir(&game), builds.join("noted"));
     }
 }

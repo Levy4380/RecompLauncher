@@ -108,7 +108,7 @@ through us, and every release you publish reaches players the next time the laun
 The launcher moves, backs up and uninstalls a game as its folder. What your game writes inside it
 goes along; what it writes anywhere else is left behind. So:
 
-- **Write only under `{install}` and `{data}`.** `{data}` is `recompdata` inside the game's folder,
+- **Write only under `{install}` and `{data}`.** `{data}` is `recompdata` inside the game's folder (or its own folder in the player's Builds Folder),
   the one place for everything your game makes: saves, settings, caches, builds. The launcher
   makes it before your game or your setup step starts, and passes it as `RECOMPLAUNCHER_DATA`.
   Don't ship a `recompdata` folder in your release. A path in your file outside them is an error
@@ -1622,6 +1622,22 @@ The launcher has tools for this. In Settings, open Developers and turn on Develo
 4. **Change the file and press Check again.** No restart needed.
 
 Add `"name"` to your file and the local build goes by that name.
+
+### Your own version of a listed game
+
+A game already in your Library from the Catalog can play from your own checkout instead: open its
+Manage tab and use "Use Your Own Version…" to pick the folder. It keeps its name, art, play time,
+saves and the player's copy picked for Easy Setup, and it reads `recomplauncher.json` from your
+folder, so its `prepare` step builds your code. Nothing in your folder is updated, moved or deleted.
+"Build Again" deletes the files your `prepare.done` lists (only ones inside the game's folder or
+`{data}`) and runs the setup again, for changes your version doesn't show yet. "Back to …" brings
+back the release it had, as it was. The same Build Again is on a local build's Manage tab.
+
+Settings → Library → Builds Folder puts each game's `{data}` in `<that folder>/<game id>` instead
+of inside its folder, so what your setup builds stays apart from your checkout and the release's
+files. A game already built inside its folder keeps its build there.
+
+The full guide, with how to write a repository's setup step for it: [OWN-VERSIONS.md](OWN-VERSIONS.md).
 
 If you'd rather check a release the way players get it, install it from the Catalog and open its
 page. A file the launcher can't read is skipped, and the built-in one (if any) is used instead.

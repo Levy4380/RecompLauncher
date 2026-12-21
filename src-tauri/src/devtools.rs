@@ -235,6 +235,13 @@ fn add_image_record(st: &App, image: &Path) -> Res<String> {
 }
 
 /// `tag`: "local" for a developer's build, "own" for a game the player added themselves.
+/// Fork: the program a folder of the player's own starts, found the way a local build's is.
+pub(crate) fn own_program(dir: &Path) -> Option<PathBuf> {
+    let raw = read_raw(dir);
+    let prof = raw.as_ref().and_then(|v| serde_json::from_value::<profile::Profile>(v.clone()).ok());
+    program_in(dir, prof.as_ref(), &name_of(dir, raw.as_ref()))
+}
+
 pub(crate) fn add_folder(st: &App, path: String, exe_pick: Option<PathBuf>, tag: &str) -> Res<Installed> {
     let dir = PathBuf::from(&path);
     if !dir.is_dir() {

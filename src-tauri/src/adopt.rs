@@ -995,10 +995,7 @@ pub(crate) fn change_project(st: &App, old: &str, project: &str, cat: &Value) ->
     if new != old && l.installed.contains_key(&new) {
         return Err(Error::Msg("That project is already in your Library. Its installation won't be replaced.".into()));
     }
-    if [old, new.as_str()].iter().any(|id| st.running.lock().unwrap().contains_key(*id)
-        || st.jobs.lock().unwrap().contains_key(*id) || crate::files_busy(&st, id).is_some()
-        || crate::STARTING.lock().unwrap().iter().any(|starting| starting == *id)
-        || crate::setup_busy(id) || crate::mods_busy(id)) {
+    if [old, new.as_str()].iter().any(|id| busy(st, id)) {
         return Err(Error::Msg("Stop the game and wait for its downloads, setup and file operations before changing its project.".into()));
     }
     if crate::saves::chosen_root().is_some_and(|p| !p.is_dir()) {
@@ -1056,6 +1053,161 @@ pub(crate) fn change_project(st: &App, old: &str, project: &str, cat: &Value) ->
         crate::trail::note(format!("{new}: its save copies and backups stayed where they were ({err})"));
     }
     Ok(next)
+}
+
+/// The game is playing, starting, downloading, being set up or having its files changed.
+fn busy(st: &App, id: &str) -> bool {
+    st.running.lock().unwrap().contains_key(id)
+        || st.jobs.lock().unwrap().contains_key(id)
+        || crate::files_busy(st, id).is_some()
+        || crate::STARTING.lock().unwrap().iter().any(|starting| starting == id)
+        || crate::setup_busy(id)
+        || crate::mods_busy(id)
+}
+
+/// Fork: a catalog game playing from a folder of the player's own (their checkout of the project,
+/// say), with the folder's recomplauncher.json. It keeps its place in the Library: name, art, play
+/// time, saves and the copy of the game picked for Easy Setup. Nothing updates, moves or deletes
+/// that folder, and Easy Setup builds it again. The release install is set aside as it was, so
+/// Back to the Release (release_version) brings it back. A game on its own version already just
+/// changes folder.
+pub(crate) fn own_version(g: &Installed, folder: &Path) -> Installed {
+    let release = g.release.clone().unwrap_or_else(|| Box::new(g.clone()));
+    let mut next = g.clone();
+    next.release = Some(release);
+    next.path = folder.to_path_buf();
+    next.local = true;
+    next.tag = "own".into();
+    next.version.clear();
+    next.asset.clear();
+    next.sha256.clear();
+    next.size = 0;
+    next.verified = false;
+    next.auto_update = false;
+    next.files.clear();
+    next.files_in_place = false;
+    next.release_file = None;
+    next.ours_file = None;
+    // Its program and its setup come from the folder's own file now: built again, by Easy Setup.
+    // A folder of the player's plays on this PC as a local build does, not through Proton.
+    next.exe = crate::devtools::own_program(folder);
+    next.proton = false;
+    next.exe_rules = install::EXE_RULES;
+    next.mode = crate::library::SetupMode::Easy;
+    not_set_up(&mut next);
+    next.setup_checked = false;
+    next
+}
+
+/// Fork: the release install set aside by own_version, back as the game, with the play time had
+/// since. None: the game isn't on its own version.
+pub(crate) fn release_version(g: &Installed) -> Option<Installed> {
+    let mut back = *g.release.clone()?;
+    back.release = None;
+    back.played_secs = g.played_secs;
+    back.last_played = g.last_played;
+    back.sessions = g.sessions.clone();
+    for (sub, played) in &g.games {
+        let kept = back.games.entry(sub.clone()).or_default();
+        kept.played_secs = played.played_secs;
+        kept.last_played = played.last_played;
+        kept.sessions = played.sessions.clone();
+    }
+    Some(back)
+}
+
+/// Fork: the game becomes `next` (its own version, or the release again). Its save copies and
+/// backups follow it where they're kept by folder (a game outside the libraries keeps them in the
+/// launcher's folder), as change_project moves them.
+fn switch_version(st: &App, id: &str, next: Installed) -> Res<Installed> {
+    if busy(st, id) {
+        return Err(Error::Msg("Stop the game and wait for its downloads, setup and file operations first.".into()));
+    }
+    let mut l = st.lib.lock().unwrap();
+    let g = l.installed.get(id).cloned().ok_or_else(|| Error::Msg("It isn't in your Library.".into()))?;
+    let copies = [
+        (crate::saves::dir_of(&st.dir, id, &g), crate::saves::dir_of(&st.dir, id, &next)),
+        (crate::backups_dir(&st.dir, &g), crate::backups_dir(&st.dir, &next)),
+    ];
+    let before = l.clone();
+    l.installed.insert(id.to_string(), next.clone());
+    if let Err(err) = l.save(&st.dir) {
+        *l = before;
+        return Err(err.into());
+    }
+    drop(l);
+    let pairs: Vec<(PathBuf, PathBuf)> = copies.into_iter().filter(|(from, to)| from != to).collect();
+    if let Err(err) = crate::saves::move_copies(&pairs) {
+        crate::trail::note(format!("{id}: its save copies and backups stayed where they were ({err})"));
+    }
+    Ok(next)
+}
+
+/// Fork: Use Your Own Version, from the game's Manage tab.
+#[tauri::command(async)]
+pub fn use_own_version(st: State<'_, App>, id: String, path: String) -> Res<Installed> {
+    let folder = PathBuf::from(&path);
+    if !folder.is_dir() {
+        return Err(Error::Msg("That folder isn't there.".into()));
+    }
+    let libs = st.lib.lock().unwrap().settings.all_libraries();
+    if crate::library::shared_folder(&folder, &libs) {
+        return Err(Error::Msg("Pick the folder of your own version, not one that holds other things too.".into()));
+    }
+    let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't in your Library.".into()))?;
+    if g.local && g.release.is_none() {
+        return Err(Error::Msg("It's already a build of your own.".into()));
+    }
+    let next = own_version(&g, &folder);
+    crate::trail::note(format!("{id}: plays your own version from {}", folder.display()));
+    switch_version(&st, &id, next)
+}
+
+/// Fork: Build Again, for a game playing from the player's own folder: the files its setup lists
+/// as a finished build (`prepare.done`) are taken away and it counts as not set up, so its setup
+/// builds it from scratch even when the folder's version didn't change (a change not committed yet).
+/// Only files inside the game's folder or its `{data}` go: nothing else of the player's.
+#[tauri::command(async)]
+pub fn build_again(st: State<'_, App>, id: String) -> Res<Installed> {
+    if busy(&st, &id) {
+        return Err(Error::Msg("Stop the game and wait for its downloads, setup and file operations first.".into()));
+    }
+    let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't in your Library.".into()))?;
+    if !g.local {
+        return Err(Error::Msg("Only a game playing from your own folder is built again this way.".into()));
+    }
+    let data = crate::profile::data_dir(&g.path);
+    let done = crate::profile_of(&st, &id, &g).and_then(|p| p.prepare).map(|pr| pr.done_paths(&g.path)).unwrap_or_default();
+    for file in done.iter().filter(|f| f.starts_with(&g.path) || f.starts_with(&data)) {
+        if file.is_file() {
+            let _ = std::fs::remove_file(file);
+        }
+    }
+    let mut l = st.lib.lock().unwrap();
+    let Some(game) = l.installed.get_mut(&id) else { return Err(Error::Msg("It isn't in your Library.".into())) };
+    not_set_up(game);
+    let next = game.clone();
+    l.save(&st.dir)?;
+    Ok(next)
+}
+
+/// Fork: counts as never set up, it and each game it carries.
+fn not_set_up(g: &mut Installed) {
+    g.set_up.clear();
+    g.build_cut = false;
+    for played in g.games.values_mut() {
+        played.set_up.clear();
+        played.build_cut = false;
+    }
+}
+
+/// Fork: Back to the Release, from the game's Manage tab.
+#[tauri::command(async)]
+pub fn use_release_version(st: State<'_, App>, id: String) -> Res<Installed> {
+    let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't in your Library.".into()))?;
+    let next = release_version(&g).ok_or_else(|| Error::Msg("It isn't playing your own version.".into()))?;
+    crate::trail::note(format!("{id}: back to its release in {}", next.path.display()));
+    switch_version(&st, &id, next)
 }
 
 #[cfg(test)]
@@ -1424,5 +1576,65 @@ mod tests {
         assert_eq!(apps[0].4.as_deref(), Some(Path::new("Zelda64Recompiled.exe")));
         assert_eq!(guess(&cat(), &apps[0].1, &[]).as_deref(), Some("zelda64recomp"));
         let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+// Fork: Use Your Own Version and Back to the Release.
+#[cfg(test)]
+mod own_version_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    fn release() -> Installed {
+        let mut inputs = BTreeMap::new();
+        inputs.insert("game".to_string(), PathBuf::from("/roms/CUSA02320"));
+        Installed {
+            id: "uncharted".into(),
+            tag: "v0.3.9".into(),
+            asset: "ucndc-windows.zip".into(),
+            path: PathBuf::from("/lib/uncharted"),
+            exe: Some(PathBuf::from("Launcher.exe")),
+            files: vec![PathBuf::from("Launcher.exe")],
+            set_up: "v0.3.9".into(),
+            played_secs: 100,
+            setup_inputs: inputs,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn own_version_plays_from_the_folder_and_keeps_the_copy() {
+        let own = own_version(&release(), Path::new("/code/uncharted"));
+        assert_eq!(own.path, PathBuf::from("/code/uncharted"));
+        assert!(own.local);
+        assert_eq!(own.setup_inputs.get("game"), Some(&PathBuf::from("/roms/CUSA02320")));
+    }
+
+    #[test]
+    fn own_version_is_built_again_by_easy_setup() {
+        let own = own_version(&release(), Path::new("/code/uncharted"));
+        assert!(own.set_up.is_empty());
+        assert!(own.files.is_empty());
+    }
+
+    #[test]
+    fn another_folder_keeps_the_release_set_aside_first() {
+        let once = own_version(&release(), Path::new("/code/a"));
+        let twice = own_version(&once, Path::new("/code/b"));
+        assert_eq!(twice.release.as_ref().map(|r| r.path.clone()), Some(PathBuf::from("/lib/uncharted")));
+    }
+
+    #[test]
+    fn back_to_the_release_keeps_the_time_played_since() {
+        let mut own = own_version(&release(), Path::new("/code/uncharted"));
+        own.played_secs = 500;
+        let back = release_version(&own).unwrap();
+        assert_eq!((back.path.clone(), back.tag.clone(), back.played_secs), (PathBuf::from("/lib/uncharted"), "v0.3.9".to_string(), 500));
+        assert!(back.release.is_none() && !back.local);
+    }
+
+    #[test]
+    fn a_release_install_has_no_release_to_go_back_to() {
+        assert!(release_version(&release()).is_none());
     }
 }

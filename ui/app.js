@@ -2785,7 +2785,7 @@ function pageLibrary() {
   return `<div class="page"><div class="head"><div><h1>${esc(t('Library'))}</h1><p>${esc(tn(total, '1 game. Right-click one to pin it, add a shortcut and more.', '{n} games. Right-click one to pin it, add a shortcut and more.'))}</p></div>
       <div class="dctl"><label class="smallsearch"><span class="sr">${esc(t('Search your games'))}</span>${SEARCH.replace('width="20" height="20"', 'width="16" height="16"')}<input id="lq" type="search" placeholder="${esc(t('Search your games'))}" value="${esc(S.lq)}" autocomplete="off" spellcheck="false"></label>
       <button type="button" class="btn" data-act="gh-add">${BRANCH_S}${esc(t('Add a Recomp'))}</button>
-      ${devOn() ? `<button type="button" class="btn" data-act="dev-add">${esc(t('Add a local build'))}</button>` : ''}
+      ${/* Fork: a build of the player's own, without Developer Tools. */''}<button type="button" class="btn" data-act="dev-add">${esc(t('Add a local build'))}</button>
       ${consoleSel}<label class="pill-sel">${esc(t('Sort'))}<select class="sel" data-act="libsort"><option value="played"${S.lib.sort === 'played' ? ' selected' : ''}>${esc(t('Recently played'))}</option><option value="time"${S.lib.sort === 'time' ? ' selected' : ''}>${esc(t('Most played'))}</option><option value="az"${S.lib.sort === 'az' ? ' selected' : ''}>${esc(t('A to Z'))}</option><option value="game"${S.lib.sort === 'game' ? ' selected' : ''}>${esc(t('Game A to Z'))}</option></select></label></div></div>
     <div class="chips"><button type="button" class="chip${S.lib.filter === 'all' ? ' on' : ''}" data-act="libf" data-f="all">${esc(t('All'))} <b>${fmtNum(total)}</b></button>${nsaved ? `<button type="button" class="chip${S.lib.filter === 'inst' ? ' on' : ''}" data-act="libf" data-f="inst">${esc(t('Installed'))} <b>${fmtNum(libRecs().length)}</b></button>` : ''}${n ? `<button type="button" class="chip${S.lib.filter === 'update' ? ' on' : ''}" data-act="libf" data-f="update">${esc(t('Update ready'))} <b>${fmtNum(n)}</b></button>` : ''}${setup ? `<button type="button" class="chip${S.lib.filter === 'setup' ? ' on' : ''}" data-act="libf" data-f="setup">${esc(t('Needs your copy'))} <b>${fmtNum(setup)}</b></button>` : ''}${nf ? `<button type="button" class="chip${S.lib.filter === 'fav' ? ' on' : ''}" data-act="libf" data-f="fav">${STAR}${esc(t('Favorites'))} <b>${fmtNum(nf)}</b></button>` : ''}${nsaved ? `<button type="button" class="chip${S.lib.filter === 'saved' ? ' on' : ''}" data-act="libf" data-f="saved">${esc(t('Not Installed'))} <b>${fmtNum(nsaved)}</b></button>` : ''}${n > 1 ? `<button type="button" class="chip main" data-act="update-all">${esc(tf('Update All ({n})', { n }))}</button>` : ''}</div>
     <div id="llist" class="${libWide() ? 'wide' : ''}" style="--tile:${libTile()}">${libraryGrid()}</div>
@@ -3556,14 +3556,16 @@ function manageTab(a) {
   const card = (title, rows) => `<div class="card"><div class="card-h"><h3>${esc(title)}</h3></div>${rows.join('')}</div>`;
   const shotsCard = `<div class="card"><div class="card-h" style="margin-bottom:14px"><h3>${esc(t('Screenshots'))}</h3><button type="button" class="btn sm" data-act="shots-folder" data-id="${esc(id)}">${esc(t('Open folder'))}</button></div>
       ${shots && shots.length ? `<div class="shots">${shots.slice(0, 8).map((f, i) => `<button type="button" class="shot" data-act="shot-g" data-id="${esc(id)}" data-i="${i}" data-path="${esc(f)}"><img src="${esc(fileSrc(f))}" alt="${esc(t('Screenshot'))}" loading="lazy"${LOADED.has(fileSrc(f)) ? ' class="ld"' : ''}></button>`).join('')}</div>` : `<p class="muted" style="margin:0">${esc(S.os === 'macos' ? t('In-game screenshot capture is not available on Mac yet.') : t('None yet. While you play, press F12, or View + RB on a controller.'))}</p>`}</div>`;
-  const leave = inst.local ? `<div class="set-row"><div class="k"><b>${esc(t('Remove from Library'))}</b><span>${esc(t('Your folder stays exactly as it is.'))}</span></div><button type="button" class="btn danger" data-act="dev-remove" data-id="${esc(id)}">${esc(t('Remove'))}</button></div>`
+  const leave = inst.local && !inst.release ? `<div class="set-row"><div class="k"><b>${esc(t('Remove from Library'))}</b><span>${esc(t('Your folder stays exactly as it is.'))}</span></div><button type="button" class="btn danger" data-act="dev-remove" data-id="${esc(id)}">${esc(t('Remove'))}</button></div>`
     : `<div class="set-row"><div class="k"><b>${esc(t('Uninstall'))}</b><span>${esc(staysInLibrary(id) ? t('It stays in your Library under Not Installed. You choose whether its folder goes too.') : t('Takes it out of your Library. You choose whether its folder goes too.'))}</span></div>${S.uninstalling.has(id) ? `<button type="button" class="btn danger" disabled>${esc(t('Uninstalling…'))}</button>` : `<button type="button" class="btn danger" data-act="uninstall" data-id="${esc(id)}">${esc(t('Uninstall'))}</button>`}</div>`;
   return `<div class="stack">${card(t('Updates'), manageUpdateRows(id, inst))}${card(t('Starting the Game'), manageStartRows(id, inst))}${card(t('Files and Saves'), manageFileRows(id, inst))}${shotsCard}<div class="card">${leave}</div></div>`;
 }
 // Which version it has, and how it gets the next one.
 function manageUpdateRows(id, inst) {
   const project = `<div class="set-row"><div class="k"><b>${esc(t('Project association'))}</b><span>${esc(inst.local ? t('Untracked · no updates') : inst.repo)}</span></div><button type="button" class="btn" data-act="project-association" data-id="${esc(id)}">${esc(t('Change…'))}</button></div>`;
-  if (inst.local) return [project];
+  // Fork: a catalog game playing the player's own version, or a build of their own.
+  if (inst.local && inst.release) return [ownVersionRow(id, inst)];
+  if (inst.local) return [project, buildAgainRow(id)];
   const other = isLab(inst.repo) || isSF(inst.repo);
   const checked = inst.verified ? (other ? t('matched its release\'s checksum') : t('matched GitHub\'s checksum')) : (other ? t('Its release had no checksum for it') : t('GitHub had no checksum for it'));
   const what = inst.asset ? `${esc(inst.tag)} · ${esc(inst.asset)}${inst.size ? ' · ' + fmtB(inst.size) : ''} · ${esc(checked)}` : esc(inst.tag || t('Not known. Updating puts the newest one in its folder.'));
@@ -3573,9 +3575,45 @@ function manageUpdateRows(id, inst) {
     `<div class="set-row"><div class="k"><b>${esc(t('Installed version'))}</b><span>${what}</span></div><button type="button" class="btn" data-act="build" data-id="${esc(id)}">${esc(t('Change Build…'))}</button></div>`,
     `<div class="set-row"><div class="k"><b>${esc(t('Update automatically'))}</b><span>${esc(autoSub)}</span></div><button type="button" class="switch" role="switch" aria-checked="${autoUpdates(id)}" aria-label="${esc(t('Update automatically'))}" data-act="auto-up" data-id="${esc(id)}"></button></div>`,
     ...(S.easy.has(id) && (S.setup[id] || {}).rebuilds ? [`<div class="set-row"><div class="k"><b>${esc(t('Build Again After Updates'))}</b><span>${esc(t('A new release has to be built again before it plays. On: it builds in the background right after the update downloads, when its files are still there. Off: it builds when you press Play.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${!!inst.rebuild_after_update}" aria-label="${esc(t('Build Again After Updates'))}" data-act="rebuild-up" data-id="${esc(id)}"></button></div>`] : []),
+    `<div class="set-row"><div class="k"><b>${esc(t('Your Own Version'))}</b><span>${esc(t('Play this game from a folder of yours, such as your own copy of its project. It keeps its saves, play time and your copy of the game, and Easy Setup builds it from your folder.'))}</span></div><button type="button" class="btn" data-act="own-version" data-id="${esc(id)}">${esc(t('Use Your Own Version…'))}</button></div>`,
     `<div class="set-row"><div class="k"><b>${esc(t('Pause Updates'))}</b><span>${esc(t('It stays on the version it has until you turn this off.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${held}" aria-label="${esc(t('Pause Updates'))}" data-act="hold-up" data-id="${esc(id)}"></button></div>`,
     project,
   ];
+}
+// Fork: a catalog game playing from the player's own folder: which folder, Build Again, and the
+// way back to the release it had.
+function ownVersionRow(id, inst) {
+  const back = tf('Back to {tag}', { tag: inst.release.tag || t('the release') });
+  return `<div class="set-row"><div class="k"><b>${esc(t('Your Own Version'))}</b><span>${esc(inst.path)}</span></div><div class="acts"><button type="button" class="btn" data-act="own-version" data-id="${esc(id)}">${esc(t('Change Folder…'))}</button><button type="button" class="btn" data-act="build-again" data-id="${esc(id)}">${esc(t('Build Again'))}</button><button type="button" class="btn" data-act="release-version" data-id="${esc(id)}">${esc(back)}</button></div></div>`;
+}
+// Fork: a build of the player's own, built from scratch by its setup (a change in their folder that
+// its version doesn't show yet).
+function buildAgainRow(id) {
+  return `<div class="set-row"><div class="k"><b>${esc(t('Build Again'))}</b><span>${esc(t('Builds your folder again from scratch with Easy Setup, for changes you made since.'))}</span></div><button type="button" class="btn" data-act="build-again" data-id="${esc(id)}">${esc(t('Build Again'))}</button></div>`;
+}
+// Fork: Use Your Own Version, Back to the Release and Build Again, then the page as it is now.
+async function ownVersion(id) {
+  const p = await pickFile({ title: t('Your own version\'s folder'), directory: true }).catch(fail);
+  if (!p) return;
+  await switchVersion(id, 'use_own_version', { id, path: typeof p === 'string' ? p : p.path }, t('It plays your own version now. Easy Setup builds it the next time you play.'));
+}
+async function releaseVersion(id) {
+  await switchVersion(id, 'use_release_version', { id }, t('It plays its release again.'));
+}
+async function buildAgain(id) {
+  try { S.library[id] = await invoke('build_again', { id }); } catch (err) { return fail(err); }
+  delete S.setup[id];
+  loadSetup(id);
+  return setupModal(id);
+}
+async function switchVersion(id, command, args, said) {
+  if (S.running.has(id) || S.jobs[id]) return toast(t('Close the game and wait for its downloads first.'), true);
+  try { S.library[id] = await invoke(command, args); } catch (err) { return fail(err); }
+  for (const cache of [S.setup, S.mods, S.modList, S.info, S.builds, S.updates]) delete cache[id];
+  await refreshState();
+  render(true); renderSide();
+  if (window.tvRefresh) window.tvRefresh();
+  toast(said);
 }
 // What Play starts, and how the game gets set up for it.
 function manageStartRows(id, inst) {
@@ -5830,7 +5868,8 @@ async function devAdd() {
     const g = await invoke('dev_add', { path: typeof p === 'string' ? p : p.path });
     S.library[g.id] = g;
     toast(tf('Added {name} as a local build.', { name: g.name }));
-    S.nextTab = 'dev';
+    // Fork: Add a local build shows without Developer Tools too; its tab only with them.
+    if (devOn()) S.nextTab = 'dev';
     go('game', g.id);
   } catch (e) { fail(e); }
 }
@@ -6008,6 +6047,14 @@ const plSvg = (k, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24
 const plIconBtn = (a, path) => `<button type="button" class="btn sm icon${a.danger ? ' danger' : ''}" data-act="${a.act}" data-path="${esc(a.path || path)}"${a.n != null ? ` data-n="${a.n}"` : ''} aria-label="${esc(a.label)}" title="${esc(a.label)}">${plSvg(a.icon)}</button>`;
 const plRow = (it) => `<div class="pl-row"><div class="pl-k"><div class="pl-p"><b class="path" title="${esc(it.path)}">${esc(it.path)}</b>${it.def ? `<span class="tag pl-def">${esc(t('Default'))}</span>` : ''}</div><span class="pl-m">${esc(it.meta)}</span></div>`
   + `<div class="acts">${it.acts.map((a) => plIconBtn(a, it.path)).join('')}</div></div>`;
+// Fork: Settings → Library, Builds Folder: where what Easy Setup builds goes, a folder per game,
+// apart from the games' own files. Games already built inside their folder keep their build there.
+function buildsGroup(group, row, st) {
+  const dir = st.builds_dir;
+  const sub = dir || t('Inside each game\'s own folder.');
+  const acts = `<div class="acts"><button type="button" class="btn sm" data-act="builds-pick">${esc(dir ? t('Change') : t('Pick a Folder'))}</button>${dir ? `<button type="button" class="btn sm" data-act="builds-clear">${esc(t('Use Each Game\'s Folder'))}</button>` : ''}</div>`;
+  return group(t('Builds Folder'), row(t('Where Easy Setup Builds Games'), sub, acts));
+}
 function pathGroup(g) {
   const rows = g.items.length ? g.items.map(plRow).join('') : `<p class="pl-empty">${esc(t('No folders yet.'))}</p>`;
   const add = `<button type="button" class="btn sm pl-dash" data-act="${g.add.act}">${plSvg('plus')}${esc(g.add.label)}</button>`
@@ -6091,6 +6138,7 @@ function pageSettings() {
         add: { act: 'lib-add', label: t('Add a folder') },
         tail: sharedLibraryNote(libs.map((l) => l.path)),
       })
+        + buildsGroup(group, row, st)
         + group(t('Installing'), row(t('Ask Where to Install'), t('Pick the folder for each new game when you install it, Easy Setup too. Off: new games go to the default library.'), sw('ask_where', ui.ask_where, t('Ask Where to Install'), 'ui-toggle'))
           + row(t('Easy Setup'), t('The launcher sets up new games with your copy. Off: they install as they come and you set them up yourself. Games you have keep how they are; change one in its Manage tab.'), sw('easy_skip_all', !ui.easy_skip_all, t('Easy Setup'), 'easy-all')))
         + pathGroup({
@@ -10700,6 +10748,11 @@ async function act(el, e) {
       return;
     }
     case 'dev-add': return devAdd();
+    case 'own-version': return ownVersion(id);
+    case 'builds-pick': { const p = await pickFile({ title: t('Builds Folder'), directory: true }).catch(fail); if (p) await saveSettings({ builds_dir: typeof p === 'string' ? p : p.path }); return; }
+    case 'builds-clear': return saveSettings({ builds_dir: null });
+    case 'release-version': return releaseVersion(id);
+    case 'build-again': return buildAgain(id);
     case 'dev-open': S.nextTab = 'dev'; return go('game', id);
     case 'dev-check': return devCheck(id, true);
     case 'dev-copy-json': try { await navigator.clipboard.writeText((S.dev[id] || {}).converted || ''); toast(t('Copied.')); } catch (err) { toast(t('Couldn\'t copy.'), true); } return;
