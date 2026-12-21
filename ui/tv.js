@@ -3868,12 +3868,7 @@
     if (!b) {
       if (TV.view !== 'home') { TV.view = 'home'; TV.enter = 'back'; draw(); return; }
       // Back on Home: offer the way out, like Steam (B or Esc, then A).
-      const out = !android() || touchHere();
-      return sheet(out ? t('Leave Big Picture mode') : t('Quit RecompLauncher'), [
-        ...(out ? [{ label: t('Leave Big Picture mode'), sub: android() ? t('The phone layout, for playing with your fingers') : t('Back to the desktop view, for mouse and keyboard'), icon: 'chevL', run: () => leave() }] : []),
-        { label: t('Quit RecompLauncher'), icon: 'close', run: () => invoke('quit_launcher').catch(fail) },
-        { label: t('Cancel'), icon: 'check', run: () => {} },
-      ]);
+      return exitSheet();
     }
     TV.view = b.view; TV.arg = b.arg; TV.focusKey = b.key;
     TV.enter = b.fly && !calm() ? 'thruback' : 'back';
@@ -3882,6 +3877,63 @@
     if (b.fly) requestAnimationFrame(() => flyBack(b.fly));
     // Back from signing in, say: the page stands as it was, and is read again.
     if (TV.view === 'gsaves') loadGameSaves(TV.arg);
+  }
+
+  // Fork: the way out, from B on Home or the Guide button: a strip along the bottom over the page,
+  // see-through with a black shade to read on. The PC's screen mode (control-pantallas, Linux), Leave
+  // Big Picture mode and Quit. B or Guide closes it.
+  const SCR = { state: null, busy: false };
+  const screensHere = () => S.os === 'linux' && !android();
+  const curScreenMode = () => ((SCR.state && SCR.state.modes) || []).find((m) => m.current);
+  function exitSheet(focusKey) {
+    const out = !android() || touchHere();
+    const items = [
+      ...(screensHere() ? [{ label: t('Screen mode'), sub: (curScreenMode() || {}).name || '', icon: 'desk', focus: focusKey === 'screens', run: () => screenModesSheet() }] : []),
+      ...(out ? [{ label: t('Leave Big Picture mode'), sub: android() ? t('The phone layout, for playing with your fingers') : t('Back to the desktop view, for mouse and keyboard'), icon: 'chevL', run: () => leave() }] : []),
+      { label: t('Quit RecompLauncher'), icon: 'close', run: () => invoke('quit_launcher').catch(fail) },
+    ];
+    sheet(out ? t('Leave Big Picture mode') : t('Quit RecompLauncher'), items, 'tv-exit');
+    TV.sheet.exit = true;
+    if (screensHere()) readScreenMode();
+  }
+  // The current mode under Screen mode: read each time the strip opens, shown once it's here.
+  async function readScreenMode() {
+    try { SCR.state = await invoke('screens_state'); } catch (e) { SCR.state = null; }
+    const el = $('.tv-sheet.tv-exit:not(.out) [data-sheet="0"] .k', root);
+    if (!el) return;
+    let small = $('small', el);
+    if (!small) { small = document.createElement('small'); el.append(small); }
+    small.textContent = SCR.state ? (curScreenMode() || {}).name || '' : t('Not available');
+  }
+  // The current group's modes, in the same strip: A changes to one, B goes back to the way out.
+  async function screenModesSheet(focusId) {
+    try { SCR.state = await invoke('screens_state'); } catch (e) { fail(e); return exitSheet('screens'); }
+    const modes = SCR.state.modes || [];
+    if (!modes.length) { toast(t('This group has no modes.')); return exitSheet('screens'); }
+    const group = SCR.state.group ? tf('Group {g}', { g: SCR.state.group.name }) : '';
+    const items = modes.map((m) => ({ label: m.name, sub: m.current ? t('Current') : m.default ? t('Default') : '', cls: m.current ? 'on' : '', icon: m.current ? 'check' : '', focus: focusId ? m.id === focusId : m.current, run: () => pickScreenMode(m) }));
+    const head = `<h3>${esc(t('Screen mode'))}${group ? `<small>${esc(group)}</small>` : ''}</h3>`;
+    sheet('', items, 'tv-exit tv-exit-modes' + (focusId ? ' kept' : ''), head);
+    TV.sheet.keep = true;
+    TV.sheet.exit = true;
+    TV.sheet.back = () => { closeSheet(); exitSheet('screens'); return true; };
+  }
+  async function pickScreenMode(m) {
+    if (SCR.busy) return;
+    if (m.current) return toast(tf('Now in {m}.', { m: m.name }));
+    SCR.busy = true;
+    toast(tf('Changing to {m}…', { m: m.name }));
+    try {
+      await invoke('screens_set', { mode: m.id });
+      toast(tf('Now in {m}.', { m: m.name }));
+    } catch (e) { fail(e); }
+    SCR.busy = false;
+    // Drawn again in place, with the new current mode marked.
+    const el = topSheet();
+    if (!el || !el.classList.contains('tv-exit-modes')) return;
+    el.remove();
+    TV.sheet = null;
+    screenModesSheet(m.id);
   }
 
   function tab(step) {
@@ -4260,6 +4312,8 @@
       case 'lb': tab(-1); break;
       case 'rb': tab(1); break;
       case 'menu': switchTo('settings'); break;
+      // Fork: Guide opens the way out (the screen mode among it), and closes it again.
+      case 'guide': if (!TV.sheet) { sfx('open'); exitSheet(); } else if (TV.sheet.exit) { sfx('back'); closeSheet(); } break;
       default: return false;
     }
     return true;

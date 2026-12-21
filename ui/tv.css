@@ -1432,3 +1432,15 @@ body.cpu-draw .tv-h2head.swap>*{animation:none}
 .tv-stage.narrow .tv-tab{padding:0 14px}
 .tv-clock{font-size:34px;font-weight:700;color:var(--tvink,#F4F8FC);letter-spacing:-.01em}
 body.light .tv-nav{background:rgba(var(--tvrgb2),.9)}
+/* Fork: the way out (exitSheet): a strip along the bottom, the page showing through above a black
+   shade for reading. */
+.tv-sheet.tv-exit{align-items:flex-end;justify-content:stretch;background:linear-gradient(0deg,rgba(0,0,0,.94) 0%,rgba(0,0,0,.82) 24%,rgba(0,0,0,.45) 46%,rgba(0,0,0,0) 72%)}
+.tv-sheet.tv-exit .tv-sheet-in{width:100%;height:auto;box-sizing:border-box;padding:0 96px 84px;flex-direction:row;flex-wrap:wrap;align-items:stretch;gap:20px;background:none;border:0;box-shadow:none;overflow:visible;color:#F4F8FC;animation:tv-exit-up .3s cubic-bezier(.2,.8,.2,1) both}
+.tv-sheet.tv-exit h3{flex:0 0 100%;margin:0 0 6px;display:flex;align-items:baseline;gap:18px;color:#F4F8FC}
+.tv-sheet.tv-exit h3 small{font:600 22px Figtree,sans-serif;color:rgba(244,248,252,.65)}
+.tv-sheet.tv-exit .tv-item{width:380px;min-height:118px;flex:none;align-items:center;color:#F4F8FC;background:rgba(244,248,252,.08);border-color:rgba(244,248,252,.16);backdrop-filter:blur(6px)}
+.tv-sheet.tv-exit .tv-item .k small{color:rgba(244,248,252,.7)}
+.tv-sheet.tv-exit-modes .tv-item{width:300px}
+.tv-sheet.tv-exit.out .tv-sheet-in{animation:tv-exit-up .2s ease reverse both}
+@keyframes tv-exit-up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.tv-sheet.tv-exit.kept:not(.out){animation:none}

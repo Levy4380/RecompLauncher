@@ -523,10 +523,6 @@ pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
         use std::time::{Duration, Instant};
         let mut view_held = false;
-        // Holding View on its own (0.7 s) opens the quick menu while a game runs. Steam and the
-        // Xbox Game Bar keep the Guide button and View + Menu for themselves.
-        let mut view_since: Option<Instant> = None;
-        let mut view_used = false;
         let mut menu = MenuHold::default();
         let mut last_dir = Instant::now();
         let mut last_name = "";
@@ -544,14 +540,6 @@ pub fn start(app: AppHandle) {
             let ev = match got {
                 Ok(ev) => ev,
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    if let Some(t) = view_since {
-                        if !view_used && t.elapsed() > Duration::from_millis(700) {
-                            view_used = true;
-                            if QUICK_MENU.load(Ordering::Relaxed) && !app.state::<App>().running.lock().unwrap().is_empty() {
-                                ingame::toggle_overlay(&app);
-                            }
-                        }
-                    }
                     if let Some((n, k, since, last)) = held {
                         let due = since.elapsed() > Duration::from_millis(400) && last.elapsed() > Duration::from_millis(120);
                         if due && !waits_for_release(&app, &held_over, n) {
@@ -578,7 +566,6 @@ pub fn start(app: AppHandle) {
             let (name, kind) = match ev {
                 Ev::Up("view") => {
                     view_held = false;
-                    view_since = None;
                     continue;
                 }
                 Ev::Up(n) => {
@@ -602,10 +589,6 @@ pub fn start(app: AppHandle) {
             if name == "view" {
                 menu.cancel();
                 view_held = true;
-                view_since = Some(Instant::now());
-                view_used = false;
-            } else if view_held {
-                view_used = true;
             }
             let is_dir = ["up", "down", "left", "right"].contains(&name);
             // The same press can arrive twice: the d-pad and stick together, or a PlayStation
@@ -622,9 +605,9 @@ pub fn start(app: AppHandle) {
                 ingame::take_screenshot(&app);
                 continue;
             }
-            // The quick menu is up: View closes it again.
-            if playing && name == "view" && app.state::<App>().overlay_open.load(Ordering::Relaxed) {
-                view_used = true;
+            // Fork: the Guide button (Xbox, PS, Home) opens the quick menu while a game runs, and closes
+            // it again. Steam and the Xbox Game Bar may keep that button for themselves: Ctrl+F12 still works.
+            if playing && name == "guide" && QUICK_MENU.load(Ordering::Relaxed) {
                 ingame::toggle_overlay(&app);
                 continue;
             }

@@ -41,6 +41,24 @@ pub(crate) fn data_url(b: &[u8]) -> String {
     format!("data:{};base64,{}", mime_of(b), base64::engine::general_purpose::STANDARD.encode(b))
 }
 
+/// Fork: a picture made at most `width` wide, for the quick menu: a JPEG, or a PNG when it must keep
+/// its see-through parts (a logo). None when it can't be read; one already small enough is kept.
+pub(crate) fn shrunk(b: &[u8], width: u32, keep_alpha: bool) -> Option<Vec<u8>> {
+    let img = image::load_from_memory(b).ok()?;
+    if img.width() <= width {
+        return Some(b.to_vec());
+    }
+    let small = img.thumbnail(width, u32::MAX);
+    let mut out = std::io::Cursor::new(Vec::new());
+    if keep_alpha {
+        small.write_to(&mut out, image::ImageFormat::Png).ok()?;
+    } else {
+        // JPEG has no see-through parts, and the encoder refuses a picture that has them.
+        image::DynamicImage::ImageRgb8(small.to_rgb8()).write_to(&mut out, image::ImageFormat::Jpeg).ok()?;
+    }
+    Some(out.into_inner())
+}
+
 /// A file in the covers folder (never anything else is deleted).
 fn remove_ours(st: &App, p: &Path) {
     if p.starts_with(covers(st)) {

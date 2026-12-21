@@ -4121,6 +4121,13 @@ fn start_game_with_monitor_context(
     // launcher closes before that.
     cloud::set_after_play(&st.dir, &save_id, true);
     ingame::set_hotkeys(app, true, quick_menu);
+    // Fork: the quick menu's pictures, fetched now so the menu shows them as soon as it opens.
+    if quick_menu {
+        let (app2, id2) = (app.clone(), id.clone());
+        tauri::async_runtime::spawn(async move {
+            let _ = overlay_art_of(&app2.state::<App>(), &id2).await;
+        });
+    }
     let _ = app.emit("game", json!({"id": id, "game": game_full, "state": "running"}));
     // From Big Picture mode the launcher fills the screen, so it steps aside for the game (its first
     // window, or a dialog asking for the player's copy, would open behind it). It comes back when
@@ -8748,21 +8755,36 @@ fn overlay_state(app: AppHandle) -> Option<Value> {
 /// the last game asked, so opening the menu again doesn't fetch them again.
 #[tauri::command]
 async fn overlay_art(st: State<'_, App>, id: String) -> Res<Value> {
-    static LAST: std::sync::Mutex<Option<(String, Value)>> = std::sync::Mutex::new(None);
-    if let Some((kept, v)) = LAST.lock().unwrap().as_ref() {
-        if *kept == id {
-            return Ok(v.clone());
+    Ok(overlay_art_of(&st, &id).await)
+}
+
+/// Fork: the last game's quick-menu pictures, so the menu shows them the moment it opens.
+static OVERLAY_ART: std::sync::Mutex<Option<(String, Value)>> = std::sync::Mutex::new(None);
+
+/// Fork: a game's background and logo for the quick menu, as data URLs. Asked for when the game
+/// starts (`start_game_with_monitor_context`), so they're ready before the menu first opens. The
+/// menu blurs the background, so a small copy does: quicker to send and to draw.
+pub(crate) async fn overlay_art_of(st: &App, id: &str) -> Value {
+    if let Some((kept, v)) = OVERLAY_ART.lock().unwrap().as_ref() {
+        if kept == id {
+            return v.clone();
         }
     }
-    let Some(g) = st.lib.lock().unwrap().installed.get(&id).cloned() else { return Ok(Value::Null) };
-    let a = game_art(&st, &id, &g).await;
-    let url = |b: &[u8]| if b.is_empty() { Value::Null } else { Value::String(art::data_url(b)) };
-    let v = json!({ "hero": url(&a.hero.0), "logo": url(&a.logo.0) });
+    let Some(g) = st.lib.lock().unwrap().installed.get(id).cloned() else { return Value::Null };
+    let a = game_art(st, id, &g).await;
+    let url = |b: &[u8], width: u32, keep_alpha: bool| -> Value {
+        if b.is_empty() {
+            return Value::Null;
+        }
+        let small = art::shrunk(b, width, keep_alpha).unwrap_or_else(|| b.to_vec());
+        Value::String(art::data_url(&small))
+    };
+    let v = json!({ "hero": url(&a.hero.0, 640, false), "logo": url(&a.logo.0, 900, true) });
     // Nothing came (offline, say): asked again next time instead of kept.
     if !v["hero"].is_null() {
-        *LAST.lock().unwrap() = Some((id, v.clone()));
+        *OVERLAY_ART.lock().unwrap() = Some((id.to_string(), v.clone()));
     }
-    Ok(v)
+    v
 }
 
 /// The program to start, picked by the player when the launcher's guess was wrong.

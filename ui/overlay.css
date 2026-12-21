@@ -3,46 +3,63 @@
 @font-face{font-family:Figtree;font-weight:500;src:url(fonts/figtree-500.woff2) format("woff2")}
 @font-face{font-family:Figtree;font-weight:600;src:url(fonts/figtree-600.woff2) format("woff2")}
 @font-face{font-family:Figtree;font-weight:700;src:url(fonts/figtree-700.woff2) format("woff2")}
-html,body{margin:0;height:100%;overflow:hidden;background:transparent;user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#05080d;user-select:none}
 body{font:500 20px/1.4 Figtree,system-ui,sans-serif;color:#F4F8FC}
-.stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;opacity:0;transition:opacity .18s ease}
 /* Fork: the window isn't see-through on every desktop (black on GNOME Wayland), so the menu shows the
-   game's own background instead: the whole window, behind the panel, fading into it on the left. */
-html,body{background:#05080d}
-.art{position:fixed;inset:0;background:#05080d center/cover no-repeat;opacity:0;transform:scale(1.04);transition:opacity .25s ease,transform 6s cubic-bezier(.2,.8,.2,1)}
-.art.in{opacity:1;transform:none}
-.art::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#05080d 0%,rgba(5,8,13,.85) 22%,rgba(5,8,13,.25) 50%,rgba(5,8,13,0) 70%),linear-gradient(0deg,rgba(5,8,13,.7) 0%,rgba(5,8,13,0) 35%),url(img/noise.png)}
-.logo{position:absolute;z-index:1;top:6vh;right:5vw;max-width:30vw;max-height:22vh;object-fit:contain;filter:drop-shadow(0 6px 24px rgba(0,0,0,.6));opacity:0;transform:translateY(-12px);transition:opacity .3s ease .1s,transform .35s cubic-bezier(.2,.8,.2,1) .1s}
-.art.in .logo.ok{opacity:1;transform:none}
+   game's own background instead, blurred: a small copy is enough, and the menu reads over it. */
+.art{position:fixed;inset:0;overflow:hidden;background:#05080d;opacity:0;transition:opacity .25s ease}
+.art.in{opacity:1}
+.art .bg{position:absolute;inset:0;background:#05080d center/cover no-repeat;filter:blur(14px);transform:scale(1.08)}
+.art::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#05080d 0%,rgba(5,8,13,.88) 30%,rgba(5,8,13,.2) 62%,rgba(5,8,13,0) 75%),linear-gradient(160deg,rgba(5,8,13,.75) 0%,rgba(5,8,13,0) 38%),url(img/noise.png)}
+/* 1080 tall, as wide as the screen's shape asks (fit() in overlay.js). */
+.stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;opacity:0;transition:opacity .18s ease}
 .stage.in{opacity:1}
-.panel{position:absolute;left:0;top:0;bottom:0;width:600px;box-sizing:border-box;padding:56px 48px 40px;display:flex;flex-direction:column;gap:28px;background:rgba(9,14,24,.82);backdrop-filter:blur(18px);border-right:1px solid rgba(244,248,252,.14);box-shadow:30px 0 80px rgba(0,0,0,.45);transform:translateX(-40px);transition:transform .22s cubic-bezier(.2,.8,.2,1)}
-.stage.in .panel{transform:none}
-.top{display:flex;align-items:center;gap:12px}
-.brand{font:700 semi-expanded 20px Archivo,sans-serif}
-.clock{margin-left:auto;font-size:19px;font-weight:600;color:#dbe5ee}
-.game div{display:flex;flex-direction:column;gap:4px}
-.name{font:700 semi-expanded 30px/1.15 Archivo,sans-serif}
-.sub{font-size:18px;color:#a7b3c4}
-.items{display:flex;flex-direction:column;gap:10px}
-.items button{height:70px;padding:0 22px;border-radius:18px;display:flex;align-items:center;gap:16px;border:0;font:600 22px Figtree,sans-serif;color:#F4F8FC;background:rgba(244,248,252,.06);text-align:left;cursor:pointer;outline:none}
-.items button.danger{color:#ff8a8a;background:rgba(255,107,107,.08)}
-.items button.f{color:#05080d;background:#F4F8FC;box-shadow:0 0 0 4px rgba(52,242,232,.6),0 0 34px rgba(52,242,232,.3)}
-.items button.danger.f{color:#05080d;background:#ffb4b4}
-.tag{margin-left:auto;height:30px;padding:0 10px;border-radius:8px;display:grid;place-items:center;font:700 14px Figtree,sans-serif;color:inherit;opacity:.75;border:1.5px solid currentColor}
-.tag:empty{display:none}
-.grow{flex:1}
-.note{margin:0;font-size:16px;color:#8fa3b6}
-.hints{display:flex;gap:30px;padding-top:18px;border-top:1px solid rgba(244,248,252,.12);font-size:18px;font-weight:600;color:#c9d3e0}
-.hints span{display:flex;align-items:center;gap:10px}
-.hints b{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:800 15px Figtree,sans-serif;color:#05080d;background:#F4F8FC}
-/* Fork: the screen modes list, in place of the menu while it's open. */
-.modes{display:flex;flex-direction:column;gap:14px}
-.modes[hidden]{display:none}
-.modes-head{display:flex;align-items:baseline;gap:12px}
-.modes-title{font:700 semi-expanded 22px Archivo,sans-serif}
-.modes-group{font-size:17px;color:#a7b3c4}
-.items button .dot{width:12px;height:12px;border-radius:50%;border:2px solid currentColor;opacity:.6;flex:none}
-.items button.on .dot{background:currentColor;opacity:1}
-.items button.busy{opacity:.7}
-.modes-msg{margin:0;min-height:24px;font-size:17px;color:#a7b3c4}
+.head{position:absolute;left:96px;right:96px;top:64px;display:flex;align-items:flex-start;gap:24px}
+.who{display:flex;flex-direction:column;align-items:flex-start;gap:18px}
+.logo{display:none;max-width:460px;max-height:171px;object-fit:contain;object-position:left center;filter:drop-shadow(0 6px 24px rgba(0,0,0,.6))}
+.head.has-logo .logo{display:block}
+.head.has-logo .name{display:none}
+.name{font:700 semi-expanded 44px/1.1 Archivo,sans-serif;max-width:900px}
+.head .sub{font-size:19px;font-weight:600;color:#dbe5ee}
+.clock{margin-left:auto;font-size:22px;font-weight:600;color:#dbe5ee}
+.dock{position:absolute;left:96px;right:96px;bottom:110px;display:flex;flex-direction:column;transform:translateY(24px);transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+.stage.in .dock{transform:none}
+.row{display:flex;gap:24px;align-items:flex-end}
+.tile{position:relative;width:264px;height:150px;box-sizing:border-box;padding:22px 24px;border-radius:26px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;border:0;text-align:left;font:600 24px/1.2 Figtree,sans-serif;color:#F4F8FC;background:#1b2434;cursor:pointer;outline:none;flex:none;transition:width .22s ease,height .22s ease,padding .22s ease,font-size .22s ease,transform .12s ease,background .12s ease,color .12s ease}
+.tile svg{flex:none;transition:width .22s ease,height .22s ease}
+.tile .grow{flex:1}
+.tile .sub{font:600 17px Figtree,sans-serif;opacity:.72}
+.tile .sub:empty{display:none}
+.tile.danger{color:#ff8a8a;background:#3a1c22}
+.tile.f{color:#05080d;background:#F4F8FC;transform:scale(1.06)}
+.tile.danger.f{background:#ffb4b4}
+.tile .caret{display:none;position:absolute;left:50%;bottom:-24px;margin-left:-14px;color:#34f2e8}
+/* Screen mode open: the main row slides up, smaller and dimmed, the modes below it. */
+.modes-wrap{display:grid;grid-template-rows:0fr;transition:grid-template-rows .22s cubic-bezier(.2,.8,.2,1)}
+.modes{overflow:hidden;min-height:0;display:flex;flex-direction:column;gap:22px;padding:0 12px;margin:0 -12px}
+.stage.modes-open .modes-wrap{grid-template-rows:1fr}
+.stage.modes-open .modes{padding-top:38px;padding-bottom:12px}
+.stage.modes-open #main-items{gap:20px}
+.stage.modes-open #main-items .tile{width:212px;height:124px;padding:18px 20px;font-size:20px;color:#7f8a9b;background:#121925}
+.stage.modes-open #main-items .tile svg:not(.caret){width:32px;height:32px}
+.stage.modes-open #main-items .tile .sub{font-size:15px}
+.stage.modes-open #main-items .tile.danger{color:#8a5a60;background:#1d1316}
+.stage.modes-open #main-items .tile[data-a=screens]{color:#F4F8FC;background:#26324a}
+.stage.modes-open #main-items .tile[data-a=screens] .caret{display:block}
+.modes-head{display:flex;align-items:baseline;gap:14px}
+.modes-title{font:700 semi-expanded 26px Archivo,sans-serif}
+.modes-group{font-size:19px;color:#a7b3c4}
+.modes .tile .label{font-size:28px}
+.modes .tile .badge{height:28px;padding:0 10px;border-radius:8px;display:grid;place-items:center;font:700 14px Figtree,sans-serif;border:1.5px solid currentColor;opacity:.8}
+.modes .tile .now{display:flex;align-items:center;gap:8px;font:600 17px Figtree,sans-serif;opacity:.8}
+.modes .tile .now::before{content:"";width:10px;height:10px;border-radius:50%;background:#34f2e8}
+.modes .tile.f .now::before{background:#0b7f86}
+.modes .tile.busy{opacity:.7}
+.modes-msg{margin:0;min-height:26px;font-size:18px;color:#a7b3c4}
 .modes-msg.bad{color:#ff8a8a}
+.hints{position:absolute;left:96px;right:96px;bottom:48px;display:flex;gap:34px;font-size:18px;font-weight:600;color:#c9d3e0}
+.hints span{display:flex;align-items:center;gap:10px}
+.hints b{min-width:30px;height:30px;padding:0 6px;box-sizing:border-box;border-radius:15px;display:grid;place-items:center;font:800 15px Figtree,sans-serif;color:#05080d;background:#F4F8FC}
+.stage .for-modes,.stage.modes-open .for-main{display:none}
+.stage.modes-open .for-modes{display:flex}
+@media (prefers-reduced-motion: reduce){.tile,.tile svg,.dock,.modes-wrap,.art,.stage{transition:none}}
