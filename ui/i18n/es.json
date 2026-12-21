@@ -4005,5 +4005,12 @@
  "How the games either side of the one in front are laid out": "Cómo se colocan los juegos a cada lado del que está delante",
  "Open|layout": "Abierto",
  "Flat|layout": "Plano",
- "Arc|layout": "Arco"
+ "Arc|layout": "Arco",
+ "Screen mode": "Modo de pantalla",
+ "Group {g}": "Grupo {g}",
+ "Reading the screens…": "Leyendo las pantallas…",
+ "This group has no modes.": "Este grupo no tiene modos.",
+ "Already in {m}.": "Ya estás en {m}.",
+ "Changing to {m}…": "Cambiando a {m}…",
+ "Now in {m}.": "Ahora en {m}."
 }

@@ -35,3 +35,14 @@ html,body{background:#05080d}
 .hints{display:flex;gap:30px;padding-top:18px;border-top:1px solid rgba(244,248,252,.12);font-size:18px;font-weight:600;color:#c9d3e0}
 .hints span{display:flex;align-items:center;gap:10px}
 .hints b{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:800 15px Figtree,sans-serif;color:#05080d;background:#F4F8FC}
+/* Fork: the screen modes list, in place of the menu while it's open. */
+.modes{display:flex;flex-direction:column;gap:14px}
+.modes[hidden]{display:none}
+.modes-head{display:flex;align-items:baseline;gap:12px}
+.modes-title{font:700 semi-expanded 22px Archivo,sans-serif}
+.modes-group{font-size:17px;color:#a7b3c4}
+.items button .dot{width:12px;height:12px;border-radius:50%;border:2px solid currentColor;opacity:.6;flex:none}
+.items button.on .dot{background:currentColor;opacity:1}
+.items button.busy{opacity:.7}
+.modes-msg{margin:0;min-height:24px;font-size:17px;color:#a7b3c4}
+.modes-msg.bad{color:#ff8a8a}
