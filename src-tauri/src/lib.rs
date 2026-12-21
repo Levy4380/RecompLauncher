@@ -14,6 +14,8 @@ pub mod xex;
 mod appimage;
 // Fork: screen modes from the quick menu (control-pantallas).
 mod fork_screens;
+// Fork: the TV's controls from the quick menu (control-tv).
+mod fork_tv;
 mod convert;
 #[cfg(target_os = "linux")]
 mod appimage_update;
@@ -12350,6 +12352,8 @@ pub fn run() {
             plugins::plugin_game_files,
             locate_game,
             forget_game,
+            // Fork: the TV's controls from the quick menu (control-tv).
+            fork_tv::tv_state, fork_tv::tv_run,
             remove_github,
             take_options_asked,
             get_state, get_catalog, pc_list, get_releases, net_state, check_updates, launcher_update, install, cancel, uninstall, play, stop, set_exe, forget_program, set_setup_mode, open_folder, open_setup_log,

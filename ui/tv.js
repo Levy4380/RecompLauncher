@@ -3641,6 +3641,15 @@
     if (down) down.style.opacity = y > 60 ? '0' : '';
   }
   function keepInView(el, instant) {
+    // Fork: the way out's row slides sideways (exitRow). At once: WebKitGTK drops a smooth scroll
+    // here when the focused tile starts growing.
+    const strip = el.closest('.tv-exit-row');
+    if (strip) {
+      const left = el.offsetLeft - strip.offsetLeft;
+      if (left < strip.scrollLeft + 24) strip.scrollLeft = Math.max(0, left - 24);
+      else if (left + el.offsetWidth > strip.scrollLeft + strip.clientWidth - 24) strip.scrollLeft = left + el.offsetWidth - strip.clientWidth + 24;
+      return;
+    }
     // In the setup steps, the list scrolls inside its page: the focused item is brought into it.
     const inputs = el.closest('.ss-scroll');
     if (inputs) {
@@ -3880,60 +3889,116 @@
   }
 
   // Fork: the way out, from B on Home or the Guide button: a strip along the bottom over the page,
-  // see-through with a black shade to read on. The PC's screen mode (control-pantallas, Linux), Leave
-  // Big Picture mode and Quit. B or Guide closes it.
-  const SCR = { state: null, busy: false };
-  const screensHere = () => S.os === 'linux' && !android();
-  const curScreenMode = () => ((SCR.state && SCR.state.modes) || []).find((m) => m.current);
-  function exitSheet(focusKey) {
+  // see-through with a black shade to read on. The shared quick menu items first (quick-items.js:
+  // Screen mode and the TV, Linux), then Leave Big Picture mode and Quit. B or Guide closes it.
+  for (const [k, v] of Object.entries(window.QuickItems ? QuickItems.icons : {})) ICON['q-' + k] = v;
+  // Each shared item's last state (undefined: never read, null: it failed), read each time the strip opens.
+  const QS = {};
+  let quickBusy = false;
+  const quickHere = () => (window.QuickItems && !android() ? QuickItems.here({ os: S.os }) : []);
+  const quickShown = () => quickHere().filter((x) => x.shown(QS[x.id] ?? null));
+  // The strip's own items, with the shared ones first: drawn as the row, and dimmed above an open list.
+  function exitItems() {
     const out = !android() || touchHere();
-    const items = [
-      ...(screensHere() ? [{ label: t('Screen mode'), sub: (curScreenMode() || {}).name || '', icon: 'desk', focus: focusKey === 'screens', run: () => screenModesSheet() }] : []),
-      ...(out ? [{ label: t('Leave Big Picture mode'), sub: android() ? t('The phone layout, for playing with your fingers') : t('Back to the desktop view, for mouse and keyboard'), icon: 'chevL', run: () => leave() }] : []),
-      { label: t('Quit RecompLauncher'), icon: 'close', run: () => invoke('quit_launcher').catch(fail) },
+    const shared = quickShown().map((x) => ({ key: x.id, label: t(x.label), sub: x.sub(QS[x.id] ?? null), icon: 'q-' + x.icon, run: () => quickListSheet(x) }));
+    return [
+      ...shared,
+      ...(out ? [{ key: 'leave', label: t('Leave Big Picture mode'), sub: android() ? t('The phone layout, for playing with your fingers') : t('Back to the desktop view, for mouse and keyboard'), icon: 'chevL', run: () => leave() }] : []),
+      { key: 'quit', label: t('Quit RecompLauncher'), icon: 'close', cls: 'danger', run: () => invoke('quit_launcher').catch(fail) },
     ];
-    sheet(out ? t('Leave Big Picture mode') : t('Quit RecompLauncher'), items, 'tv-exit');
+  }
+  // Fork: like the quick menu over a game (overlay.css), the strip's buttons sit in one row that slides
+  // sideways to keep the focused one in sight, so a long list (the TV's actions) never climbs out of
+  // the shade it's read on.
+  function exitRow(el) {
+    const row = document.createElement('div');
+    row.className = 'tv-exit-row';
+    row.append(...el.querySelectorAll('.tv-sheet-in > .tv-item'));
+    $('.tv-sheet-in', el).append(row);
+  }
+  function exitSheet(focusKey, kept) {
+    const out = !android() || touchHere();
+    const items = exitItems();
+    items.forEach((x) => { x.focus = x.key === focusKey; });
+    sheet(out ? t('Leave Big Picture mode') : t('Quit RecompLauncher'), items, 'tv-exit' + (kept ? ' kept' : ''));
+    exitRow(topSheet());
     TV.sheet.exit = true;
-    if (screensHere()) readScreenMode();
+    TV.sheet.exitMain = true;
+    if (!kept) readQuick();
   }
-  // The current mode under Screen mode: read each time the strip opens, shown once it's here.
-  async function readScreenMode() {
-    try { SCR.state = await invoke('screens_state'); } catch (e) { SCR.state = null; }
-    const el = $('.tv-sheet.tv-exit:not(.out) [data-sheet="0"] .k', root);
-    if (!el) return;
-    let small = $('small', el);
-    if (!small) { small = document.createElement('small'); el.append(small); }
-    small.textContent = SCR.state ? (curScreenMode() || {}).name || '' : t('Not available');
+  // The shared items' states, so a list shows at once when picked. One that comes in changes its line
+  // in the strip, or draws the strip again in place when it brings an item in or takes one out (the
+  // TV with no actions isn't on it).
+  function readQuick() {
+    for (const x of quickHere()) {
+      const was = quickShown().map((y) => y.id).join();
+      x.read().then((st) => { QS[x.id] = st; }, () => { QS[x.id] = null; }).then(() => quickCame(x, was));
+    }
   }
-  // The current group's modes, in the same strip: A changes to one, B goes back to the way out.
-  async function screenModesSheet(focusId) {
-    try { SCR.state = await invoke('screens_state'); } catch (e) { fail(e); return exitSheet('screens'); }
-    const modes = SCR.state.modes || [];
-    if (!modes.length) { toast(t('This group has no modes.')); return exitSheet('screens'); }
-    const group = SCR.state.group ? tf('Group {g}', { g: SCR.state.group.name }) : '';
-    const items = modes.map((m) => ({ label: m.name, sub: m.current ? t('Current') : m.default ? t('Default') : '', cls: m.current ? 'on' : '', icon: m.current ? 'check' : '', focus: focusId ? m.id === focusId : m.current, run: () => pickScreenMode(m) }));
-    const head = `<h3>${esc(t('Screen mode'))}${group ? `<small>${esc(group)}</small>` : ''}</h3>`;
-    sheet('', items, 'tv-exit tv-exit-modes' + (focusId ? ' kept' : ''), head);
+  function quickCame(x, was) {
+    const el = topSheet();
+    if (!el || !TV.sheet || !TV.sheet.exitMain) return;
+    if (quickShown().map((y) => y.id).join() !== was) return redrawExit();
+    const i = TV.sheet.items.findIndex((it) => it.key === x.id);
+    const k = i >= 0 && $(`[data-sheet="${i}"] .k`, el);
+    if (!k) return;
+    let small = $('small', k);
+    if (!small) { small = document.createElement('small'); k.append(small); }
+    small.textContent = x.sub(QS[x.id] ?? null);
+  }
+  function redrawExit() {
+    const f = focused();
+    const i = f && f.dataset.sheet !== undefined ? Number(f.dataset.sheet) : -1;
+    const key = i >= 0 ? TV.sheet.items[i].key : '';
+    const prev = TV.sheet.prev;
+    topSheet().remove();
+    TV.sheet = null;
+    exitSheet(key, true);
+    TV.sheet.prev = prev;
+  }
+  // A shared item's list, in the same strip: A picks, B goes back to the way out. The TV's controls
+  // keep the strip open and don't wait for each other, so Volume up can be pressed again at once.
+  async function quickListSheet(x, focusId) {
+    let st = QS[x.id];
+    if (!st) {
+      try { st = QS[x.id] = await x.read(); } catch (e) { fail(e); return exitSheet(x.id); }
+    }
+    const opts = x.options(st);
+    if (!opts.length) { toast(t(x.empty)); return exitSheet(x.id); }
+    const items = opts.map((o) => ({ label: o.label, sub: o.current ? t('Current') : o.def ? t('Default') : '', cls: o.current ? 'on' : '', icon: o.current ? 'check' : o.icon ? 'q-' + o.icon : '', focus: focusId ? o.id === focusId : !!o.current, run: () => quickPick(x, o) }));
+    const h = x.head(st);
+    // The strip's row stays above, smaller and dimmed, with the open item lit, as over a game.
+    const main = exitItems().map((it) => `<span class="tv-item${it.cls ? ' ' + it.cls : ''}${it.key === x.id ? ' opened' : ''}">${svg(it.icon)}<span class="k">${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span></span>`).join('');
+    const head = `<div class="tv-exit-main" aria-hidden="true">${main}</div><h3>${esc(t(x.label))}${h ? `<small>${esc(h)}</small>` : ''}</h3>`;
+    sheet('', items, 'tv-exit tv-exit-list' + (focusId ? ' kept' : ''), head);
+    exitRow(topSheet());
     TV.sheet.keep = true;
     TV.sheet.exit = true;
-    TV.sheet.back = () => { closeSheet(); exitSheet('screens'); return true; };
+    TV.sheet.back = () => { closeSheet(); exitSheet(x.id); return true; };
   }
-  async function pickScreenMode(m) {
-    if (SCR.busy) return;
-    if (m.current) return toast(tf('Now in {m}.', { m: m.name }));
-    SCR.busy = true;
-    toast(tf('Changing to {m}…', { m: m.name }));
+  async function quickPick(x, o) {
+    if (o.current && x.already) return toast(x.already(o));
+    if (x.together) {
+      const doing = x.doing(o);
+      if (doing) toast(doing);
+      x.pick(o).then(() => { const m = x.done(o); if (m) toast(m); }, fail);
+      return;
+    }
+    if (quickBusy) return;
+    quickBusy = true;
+    toast(x.doing(o));
     try {
-      await invoke('screens_set', { mode: m.id });
-      toast(tf('Now in {m}.', { m: m.name }));
+      const st = await x.pick(o);
+      if (st) QS[x.id] = st;
+      toast(x.done(o));
     } catch (e) { fail(e); }
-    SCR.busy = false;
-    // Drawn again in place, with the new current mode marked.
+    quickBusy = false;
+    // Drawn again in place, with the new current one marked.
     const el = topSheet();
-    if (!el || !el.classList.contains('tv-exit-modes')) return;
+    if (!el || !el.classList.contains('tv-exit-list')) return;
     el.remove();
     TV.sheet = null;
-    screenModesSheet(m.id);
+    quickListSheet(x, o.id);
   }
 
   function tab(step) {

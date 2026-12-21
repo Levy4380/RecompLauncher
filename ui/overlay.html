@@ -14,26 +14,24 @@
     <div class="who"><img class="logo" id="logo" alt=""><span class="name" id="name" data-t>Your game</span><span class="sub" id="sub"></span></div>
     <span class="clock" id="clock"></span>
   </header>
-  <!-- Fork: a row of square buttons at the bottom, moved through with left and right. Screen mode
-       slides the row up and shows the current group's modes below it. -->
+  <!-- Fork: a row of square buttons at the bottom, moved through with left and right, drawn by
+       overlay.js from the shared items (quick-items.js) with Resume first and Close game last. An
+       item with a list (Screen mode, TV) slides the row up and shows its list below it. -->
   <section class="dock" id="dock" aria-label="Quick menu" data-t>
-    <nav class="row" id="main-items" aria-label="Quick menu actions" data-t>
-      <button type="button" class="tile" data-a="resume"><svg width="52" height="52" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8v14.4a.8.8 0 0 0 1.2.7l11.5-7.2a.8.8 0 0 0 0-1.4L8.2 4.1A.8.8 0 0 0 7 4.8z" fill="currentColor"/></svg><span class="grow"></span><span class="label" data-t>Resume</span></button>
-      <button type="button" class="tile" data-a="screens"><svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span class="grow"></span><span class="label" data-t>Screen mode</span><span class="sub" id="scrmode"></span><svg class="caret" width="28" height="14" viewBox="0 0 28 14" aria-hidden="true"><path d="M2 2l12 10L26 2" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <button type="button" class="tile danger" data-a="close"><svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg><span class="grow"></span><span class="label" data-t>Close game</span></button>
-    </nav>
-    <div class="modes-wrap"><div class="modes" id="modes" aria-label="Screen mode" data-t>
-      <div class="modes-head"><span class="modes-title" data-t>Screen mode</span><span class="modes-group" id="modes-group"></span></div>
-      <nav class="row" id="mode-items"></nav>
-      <p class="modes-msg" id="modes-msg"></p>
+    <nav class="row" id="main-items" aria-label="Quick menu actions" data-t></nav>
+    <div class="subl-wrap"><div class="subl" id="subl">
+      <div class="subl-head"><span class="subl-title" id="subl-title"></span><span class="subl-group" id="subl-group"></span></div>
+      <nav class="row" id="subl-items"></nav>
+      <p class="subl-msg" id="subl-msg"></p>
     </div></div>
   </section>
   <footer class="hints">
     <span class="for-main" data-t><b>◀ ▶</b>Move</span><span class="for-main" data-t><b>A</b>Select</span><span class="for-main" data-t><b>B</b>Back to game</span>
-    <span class="for-modes" data-t><b>◀ ▶</b>Move</span><span class="for-modes" data-t><b>A</b>Change to this mode</span><span class="for-modes" data-t><b>▲</b>Close</span>
+    <span class="for-subl" data-t><b>◀ ▶</b>Move</span><span class="for-subl"><b>A</b><span id="subl-hint"></span></span><span class="for-subl" data-t><b>▲</b>Close</span>
   </footer>
 </div>
 <script src="i18n.js"></script>
+<script src="quick-items.js"></script>
 <script src="overlay.js"></script>
 </body>
 </html>

@@ -9,10 +9,20 @@ const bgEl = document.getElementById('bg');
 const headEl = document.getElementById('head');
 const logoEl = document.getElementById('logo');
 const mainNav = document.getElementById('main-items');
-const items = [...mainNav.querySelectorAll('button')];
-// Fork: which row the controller moves through: the menu, or the screen modes below it.
+// Fork: the row is drawn from the shared items (quick-items.js), with this menu's own around them.
+const OWN_FIRST = [{ id: 'resume', label: 'Resume', svg: '<svg width="52" height="52" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8v14.4a.8.8 0 0 0 1.2.7l11.5-7.2a.8.8 0 0 0 0-1.4L8.2 4.1A.8.8 0 0 0 7 4.8z" fill="currentColor"/></svg>' }];
+const OWN_LAST = [{ id: 'close', label: 'Close game', danger: true, svg: '<svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>' }];
+const CARET = '<svg class="caret" width="28" height="14" viewBox="0 0 28 14" aria-hidden="true"><path d="M2 2l12 10L26 2" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const icon = (name, size) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${QuickItems.icons[name] || ''}</svg>`;
+// The shared items on this machine (known once the launcher said which system it's on), each one's
+// last state (undefined: never read; null: it failed, with why in errs), and the one whose list is open.
+let shared = [];
+const states = {};
+const errs = {};
+let opened = null;
+let items = [];
+// Fork: which row the controller moves through: the menu, or the open item's list below it.
 let list = items;
-let inModes = false;
 let busy = false;
 let at = 0;
 // Whether the menu is up: set as it opens, before its fade-in starts.
@@ -28,11 +38,20 @@ function fit() {
 addEventListener('resize', fit);
 fit();
 
-function mark() { list.forEach((b, i) => b.classList.toggle('f', i === at)); if (list[at]) list[at].focus({ preventScroll: true }); }
+function mark() { list.forEach((b, i) => b.classList.toggle('f', i === at)); if (list[at]) list[at].focus({ preventScroll: true }); follow(list[at]); }
+// Fork: a list wider than the screen (the TV's actions) slides sideways to keep the focused one in
+// sight. At once: WebKitGTK drops a smooth scroll when the focused tile starts growing.
+function follow(b) {
+  const row = b && b.parentElement;
+  if (!row || row.scrollWidth <= row.clientWidth) return;
+  const left = b.offsetLeft - row.offsetLeft;
+  if (left < row.scrollLeft + 24) row.scrollLeft = Math.max(0, left - 24);
+  else if (left + b.offsetWidth > row.scrollLeft + row.clientWidth - 24) row.scrollLeft = left + b.offsetWidth - row.clientWidth + 24;
+}
 function mins(s) { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? tf('{h} h {m} min', { h, m }) : tf('{m} min', { m: Math.max(1, m) }); }
 // The player's language and clock, from the launcher's settings: read each time the menu opens, in case they changed.
 async function lang() {
-  try { const st = await invoke('get_state'); const ui = (st.settings || {}).ui || {}; setClock(ui.clock); const l = ui.lang; const want = l && l !== 'auto' ? l : systemLang(); if (want !== curLang() || !lang.done) { await loadLang(want); tDom(); lang.done = true; } } catch (e) { /* stays in English */ }
+  try { const st = await invoke('get_state'); if (!shared.length && st.os) shared = QuickItems.here({ os: st.os }); const ui = (st.settings || {}).ui || {}; setClock(ui.clock); const l = ui.lang; const want = l && l !== 'auto' ? l : systemLang(); if (want !== curLang() || !lang.done) { await loadLang(want); tDom(); lang.done = true; } } catch (e) { /* stays in English */ }
 }
 lang();
 function act(a) {
@@ -43,99 +62,148 @@ function act(a) {
 }
 function press(n) {
   if (busy) return;
-  if (n === 'b' && inModes) return closeModes();
-  if (n === 'up' && inModes) return closeModes();
+  if ((n === 'b' || n === 'up') && opened) return closeSub();
   if (n === 'b' || n === 'menu' || n === 'view') return act('resume');
   // A list that couldn't be read is empty: only leaving it does anything.
   if (!list.length) return;
   if (n === 'left') at = (at + list.length - 1) % list.length;
   else if (n === 'right') at = (at + 1) % list.length;
-  else if (n === 'a' && inModes) return pickMode(list[at]);
+  else if (n === 'a' && opened) return pickOpt(list[at]);
   else if (n === 'a') return choose(items[at].dataset.a);
   else return;
   mark();
 }
-function choose(a) {
-  if (a === 'screens') return openModes();
-  act(a);
+const sharedOf = (id) => shared.find((x) => x.id === id);
+function choose(id) {
+  const x = sharedOf(id);
+  if (x) return openSub(x);
+  act(id);
 }
 
-// Fork: screen modes, through control-pantallas (fork_screens.rs). Read each time the menu opens, so
-// the row shows at once when picked; picking a mode changes to it and reads the list again.
-const modeNav = document.getElementById('mode-items');
-const modesMsg = document.getElementById('modes-msg');
-const scrTag = document.getElementById('scrmode');
-let modes = null;
-function say(text, bad) { modesMsg.textContent = text || ''; modesMsg.classList.toggle('bad', !!bad); }
+// Fork: the main row. A shared item shows only while its state says it belongs (the TV with no
+// actions doesn't), so the row is drawn again when a state comes in, keeping the focused item.
 function span(cls, text) { const s = document.createElement('span'); s.className = cls; if (text) s.textContent = text; return s; }
-function drawModes(s) {
-  modes = s;
-  document.getElementById('modes-group').textContent = s.group ? tf('Group {g}', { g: s.group.name }) : '';
-  modeNav.replaceChildren();
-  for (const m of s.modes) {
+function tile(def, sub, hasList) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'tile' + (def.danger ? ' danger' : '');
+  b.dataset.a = def.id;
+  b.innerHTML = def.svg || icon(def.icon, 52);
+  b.append(span('grow'), span('label', t(def.label)));
+  if (hasList) b.append(span('sub', sub));
+  if (hasList) b.insertAdjacentHTML('beforeend', CARET);
+  b.addEventListener('mouseenter', () => { if (!opened) { at = items.indexOf(b); mark(); } });
+  b.addEventListener('click', () => { if (opened && opened.id === def.id) return closeSub(); if (opened) closeSub(); choose(def.id); });
+  return b;
+}
+function drawRow() {
+  const keep = (items[at] || {}).dataset?.a;
+  const here = shared.filter((x) => x.shown(states[x.id] ?? null));
+  items = [...OWN_FIRST.map((d) => tile(d)), ...here.map((x) => tile(x, x.sub(states[x.id] ?? null), true)), ...OWN_LAST.map((d) => tile(d))];
+  mainNav.replaceChildren(...items);
+  if (opened) mainNav.querySelector(`[data-a="${opened.id}"]`)?.classList.add('opened');
+  if (opened) return;
+  list = items;
+  at = Math.max(0, items.findIndex((b) => b.dataset.a === keep));
+  mark();
+}
+// Every shared item is read each time the menu opens, so its list shows at once when picked.
+function readAll() {
+  for (const x of shared) {
+    x.read().then((st) => { states[x.id] = st; delete errs[x.id]; }, (e) => { states[x.id] = null; errs[x.id] = String(e); }).then(() => {
+      if (!shownNow) return;
+      drawRow();
+      if (opened === x && !busy) drawSub(x, { keep: true });
+    });
+  }
+}
+
+// Fork: the open item's list, below the row: Screen mode's modes, the TV's controls.
+const subNav = document.getElementById('subl-items');
+const subMsg = document.getElementById('subl-msg');
+function say(text, bad) { subMsg.textContent = text || ''; subMsg.classList.toggle('bad', !!bad); }
+function drawSub(x, { keep } = {}) {
+  const st = states[x.id] ?? null;
+  const was = keep ? (list[at] || {}).dataset?.o : '';
+  document.getElementById('subl-title').textContent = t(x.label);
+  document.getElementById('subl-group').textContent = x.head(st);
+  document.getElementById('subl-hint').textContent = t(x.hint);
+  const opts = x.options(st);
+  subNav.replaceChildren();
+  for (const o of opts) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'tile';
-    // Fork: the id goes back to control-pantallas; the name is only shown.
-    b.dataset.mode = m.id;
-    b.dataset.name = m.name;
-    b.classList.toggle('on', m.current);
-    if (m.default) b.append(span('badge', t('Default')));
-    b.append(span('grow'), span('label', m.name));
-    if (m.current) b.append(span('now', t('Current')));
-    b.addEventListener('mouseenter', () => { if (inModes) { at = list.indexOf(b); mark(); } });
-    b.addEventListener('click', () => pickMode(b));
-    modeNav.append(b);
+    // The id goes back to the tool; the label is only shown.
+    b.dataset.o = o.id;
+    b.opt = o;
+    b.classList.toggle('on', !!o.current);
+    if (o.icon) b.innerHTML = icon(o.icon, 40);
+    if (o.def) b.append(span('badge', t('Default')));
+    b.append(span('grow'), span('label', o.label));
+    if (o.current) b.append(span('now', t('Current')));
+    b.addEventListener('mouseenter', () => { if (opened) { at = list.indexOf(b); mark(); } });
+    b.addEventListener('click', () => pickOpt(b));
+    subNav.append(b);
   }
-  const cur = s.modes.find((m) => m.current);
-  scrTag.textContent = cur ? cur.name : '';
-  if (!inModes) return;
-  list = [...modeNav.querySelectorAll('button')];
-  at = Math.max(0, s.modes.findIndex((m) => m.current));
+  list = [...subNav.querySelectorAll('button')];
+  const kept = list.findIndex((b) => b.dataset.o === was);
+  at = kept >= 0 ? kept : Math.max(0, opts.findIndex((o) => o.current));
+  if (states[x.id] === null) say(errs[x.id], true);
+  else if (!opts.length) say(t(x.empty));
+  mark();
 }
-async function readModes() {
-  try { const s = await invoke('screens_state'); drawModes(s); return s; } catch (e) { modes = null; say(String(e), true); return null; }
-}
-async function openModes() {
-  inModes = true;
-  stage.classList.add('modes-open');
+async function openSub(x) {
+  opened = x;
+  stage.classList.add('subl-open');
+  mainNav.querySelector(`[data-a="${x.id}"]`)?.classList.add('opened');
   say('');
   // Read when the menu opened: shown at once. Not there yet (or it failed): read now.
-  if (modes) {
-    drawModes(modes);
-    if (!modes.modes.length) say(t('This group has no modes.'));
-    mark();
-    return;
-  }
+  if (states[x.id]) return drawSub(x);
   list = [];
-  modeNav.replaceChildren();
-  say(t('Reading the screens…'));
+  subNav.replaceChildren();
+  say(t('Reading…'));
   busy = true;
-  const s = await readModes();
+  try { states[x.id] = await x.read(); delete errs[x.id]; } catch (e) { states[x.id] = null; errs[x.id] = String(e); }
   busy = false;
-  if (s) say(s.modes.length ? '' : t('This group has no modes.'));
-  mark();
+  if (opened !== x) return;
+  say('');
+  drawSub(x);
 }
-function closeModes() {
-  inModes = false;
-  stage.classList.remove('modes-open');
-  modeNav.querySelectorAll('.f').forEach((b) => b.classList.remove('f'));
+function closeSub() {
+  const was = opened;
+  opened = null;
+  stage.classList.remove('subl-open');
+  mainNav.querySelectorAll('.opened').forEach((b) => b.classList.remove('opened'));
+  subNav.querySelectorAll('.f').forEach((b) => b.classList.remove('f'));
   list = items;
-  at = items.findIndex((b) => b.dataset.a === 'screens');
+  at = Math.max(0, items.findIndex((b) => b.dataset.a === (was && was.id)));
   say('');
   mark();
 }
-async function pickMode(b) {
-  if (!b || busy) return;
-  const name = b.dataset.name;
-  if (b.classList.contains('on')) return say(tf('Already in {m}.', { m: name }));
+async function pickOpt(b) {
+  const x = opened;
+  if (!b || !x || busy) return;
+  const o = b.opt;
+  if (o.current && x.already) return say(x.already(o));
+  // The TV's controls don't wait: each press goes in line and the menu stays free for the next one.
+  if (x.together) {
+    b.classList.remove('hit');
+    void b.offsetWidth;
+    b.classList.add('hit');
+    say(x.doing(o));
+    x.pick(o).then(() => { if (opened === x) say(x.done(o)); }, (e) => { if (opened === x) say(String(e), true); });
+    return;
+  }
   busy = true;
   b.classList.add('busy');
-  say(tf('Changing to {m}…', { m: name }));
+  say(x.doing(o));
   try {
-    const s = await invoke('screens_set', { mode: b.dataset.mode });
-    drawModes(s);
-    say(tf('Now in {m}.', { m: name }));
+    const st = await x.pick(o);
+    if (st) states[x.id] = st;
+    drawSub(x, { keep: true });
+    drawRow();
+    say(x.done(o));
   } catch (e) {
     b.classList.remove('busy');
     say(String(e), true);
@@ -150,11 +218,11 @@ async function open(p) {
   document.getElementById('name').textContent = p.name;
   document.getElementById('sub').textContent = tf('Playing for {time} · {total} total', { time: mins(p.session), total: mins(p.played + p.session) });
   document.getElementById('clock').textContent = new Date().toLocaleTimeString(curLocale(), timeOpts({ hour: 'numeric', minute: '2-digit' }));
-  if (inModes) closeModes();
+  if (opened) closeSub();
   at = 0;
-  mark();
+  drawRow();
   fit();
-  readModes();
+  readAll();
   requestAnimationFrame(() => stage.classList.add('in'));
   showArt(p.id);
 }
@@ -184,10 +252,6 @@ ownListen('pad', ({ payload }) => { if (stage.classList.contains('in')) press(ty
 document.addEventListener('keydown', (e) => {
   const m = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'a', ' ': 'a', Escape: 'b' }[e.key];
   if (m) { e.preventDefault(); press(m); }
-});
-items.forEach((b, i) => {
-  b.addEventListener('mouseenter', () => { if (!inModes) { at = i; mark(); } });
-  b.addEventListener('click', () => { if (inModes && b.dataset.a === 'screens') return closeModes(); if (inModes) closeModes(); choose(b.dataset.a); });
 });
 // Clicking away from the buttons goes back to the game.
 stage.addEventListener('click', (e) => { if (!e.target.closest('.dock')) act('resume'); });

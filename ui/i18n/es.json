@@ -4016,5 +4016,12 @@
  "Current": "Actual",
  "Change to this mode": "Cambiar a este modo",
  "Press the Guide button on your controller (Xbox, PS or Home), or Ctrl+F12, to pick a screen mode or close the game. Off: the launcher leaves your controller and keyboard alone while you play.": "Pulsa el botón central de tu mando (Xbox, PS o Home), o Ctrl+F12, para elegir un modo de pantalla o cerrar el juego. Desactivado: el lanzador no toca tu mando ni tu teclado mientras juegas.",
- "Not available": "No disponible"
+ "Not available": "No disponible",
+ "TV": "TV",
+ "Volume up": "Subir volumen",
+ "Volume down": "Bajar volumen",
+ "Turn off": "Apagar",
+ "Press": "Pulsar",
+ "Reading…": "Leyendo…",
+ "control-tv has no actions.": "control-tv no tiene acciones."
 }
