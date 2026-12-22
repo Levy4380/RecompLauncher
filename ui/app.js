@@ -1023,7 +1023,11 @@ const repoOwner = (a) => ((a && a.repo) || '').replace(/^[a-z]+:/, '').split('/'
 // The developer's picture, for their line on a recomp's page only (never a game's icon): the one
 // the catalog gives with the recomp, else their developer page's.
 const devPic = (a) => (a && a.developer_avatar) || (devOf(a) || {}).avatar || '';
+// Fork: a game playing the player's own build (Use Your Own Version, or a local build) is theirs:
+// the page shows nothing of the catalog's release or the project's owner as if it were installed.
+const ownBuild = (id) => !!(S.library[id] && S.library[id].local);
 function devLine(a) {
+  if (ownBuild(a.id)) return '';
   const d = devOf(a);
   const face = devPic(a);
   const img = face ? `<img src="${esc(face)}" alt="" width="24" height="24" loading="lazy">` : '';
@@ -2255,6 +2259,7 @@ function trendChip(e, cls = 'badge tmove') {
 }
 // "By" the developer: their page's name with the tick when they're verified, else the project's owner.
 function byDev(a, tick = true) {
+  if (ownBuild(a.id)) return '';
   const d = devOf(a), name = (d && d.name) || a.author || repoOwner(a);
   if (!name) return '';
   return `<span class="bydev">${esc(tf('By {who}', { who: name }))}${tick && d && d.verified ? TICK(13) : ''}</span>`;
@@ -2976,6 +2981,7 @@ function verRow(v, cur, g) {
 }
 // Under the title: which version this is, and a menu to switch.
 function verPill(a) {
+  if (ownBuild(a.id)) return '';
   const g = verGroup(a);
   if (!g) return '';
   const n = g.list.filter((v) => S.library[v.id]).length;
@@ -3381,10 +3387,12 @@ function topSpot(a) {
   return igSlot(a, 'top');
 }
 function gameRail(a) {
-  const facts = [
+  // Fork: the release's facts (its version, dates, downloads, stars) aren't the build playing.
+  const releaseFacts = ownBuild(a.id) ? [] : [
     [t('Latest version'), verText(storeVersion(a, S.library[a.id]))], [t('Size'), a.size], [t('Latest release'), date(a.released)], [t('First release'), date(a.first)],
     [t('Releases'), a.releases ? fmtNum(a.releases) : ''], [t('Downloads'), a.downloads ? fmtN(a.downloads) : ''], [t('Played on RecompLauncher'), playersText(a)], [starsLabel(a.repo), starsText(a)], [t('License'), a.license],
-  ].filter(([, v]) => v);
+  ];
+  const facts = releaseFacts.filter(([, v]) => v);
   const sys = (a.systems || []).filter((k) => OS_NAME[k]);
   // Who made it is under the title; adding it somewhere, its project page and reporting are in the
   // "…" menu. Overview has what it needs to play, and what the launcher can do for it.
@@ -3400,7 +3408,8 @@ function gameRail(a) {
 // it's opened. Loaded as the page opens (the launcher keeps a copy for a day), so it opens at once.
 S.readme = {};
 function readmeCard(a) {
-  if (!a.repo || a.local) return '';
+  // Fork: the README is the release's project's; a build of the player's own isn't that.
+  if (!a.repo || a.local || ownBuild(a.id)) return '';
   const r = S.readme[a.repo];
   if (r === undefined) {
     S.readme[a.repo] = 'loading';
@@ -3460,7 +3469,9 @@ function gameStatBoxes(a, inst) {
   // Scans are filed under the release's tag ("v1.0.1"), which the list gives apart from its version ("1.0.1").
   const up = inst && !inst.local ? S.updates[id] : '';
   let ver;
-  if (inst) {
+  if (inst && inst.local) {
+    ver = `<small>${esc(t('Your Own Version'))}</small>`;
+  } else if (inst) {
     const have = inst.tag || t('Not known');
     ver = up ? `${esc(have)}<span class="gs-to" aria-label="${esc(t('Update ready'))}">→</span><span class="gs-new">${esc(up)}</span>${scanPill({ id, tag: up, update: true })}`
       : esc(have) + (inst.local || !inst.tag ? '' : scanPill({ id, tag: inst.tag })) + ((S.held || {})[id] ? `<small>${esc(t('updates paused'))}</small>` : '');

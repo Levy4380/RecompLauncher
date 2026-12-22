@@ -1897,15 +1897,16 @@ fn libraries(st: State<'_, App>) -> Vec<LibInfo> {
 /// Storage page in Big Picture mode.
 #[tauri::command]
 async fn game_sizes(st: State<'_, App>) -> Res<serde_json::Value> {
-    let games: Vec<(String, PathBuf)> = st.lib.lock().unwrap().installed.iter().map(|(id, g)| (id.clone(), g.path.clone())).collect();
+    let games: Vec<(String, Installed)> = st.lib.lock().unwrap().installed.iter().map(|(id, g)| (id.clone(), g.clone())).collect();
     let out = tokio::task::spawn_blocking(move || {
         let mut sizes = serde_json::Map::new();
         let mut drives: Vec<(String, u64)> = Vec::new();
-        for (id, p) in games {
+        for (id, g) in games {
+            let p = g.path.clone();
             if !p.is_dir() {
                 continue;
             }
-            sizes.insert(id, json!(manage::game_size(&p)));
+            sizes.insert(id, json!(install_size(&g)));
             let root = p.components().next().map(|c| c.as_os_str().to_string_lossy().to_string()).unwrap_or_default();
             if !drives.iter().any(|(r, _)| *r == root) {
                 if let Some(f) = manage::free_space(&p) {
@@ -1924,11 +1925,24 @@ async fn game_sizes(st: State<'_, App>) -> Res<serde_json::Value> {
 /// for the On Disk box on its page. None when the launcher can't see its folder.
 #[tauri::command]
 async fn game_size(st: State<'_, App>, id: String) -> Res<Option<u64>> {
-    let p = st.lib.lock().unwrap().installed.get(&id).map(|g| g.path.clone());
-    let Some(p) = p else { return Ok(None) };
-    tokio::task::spawn_blocking(move || if p.is_dir() { Some(manage::game_size(&p)) } else { None })
+    let g = st.lib.lock().unwrap().installed.get(&id).cloned();
+    let Some(g) = g else { return Ok(None) };
+    tokio::task::spawn_blocking(move || if g.path.is_dir() { Some(install_size(&g)) } else { None })
         .await
         .map_err(|e| Error::Msg(e.to_string()))
+}
+
+/// Fork: the room a game's install takes. Its `{data}` counts too where the Builds Folder keeps it
+/// apart. A build of the player's own counts only what was built for it: its folder is their
+/// checkout (sources, history), not something installing it made.
+fn install_size(g: &Installed) -> u64 {
+    let data = profile::data_dir(&g.path);
+    let apart = !data.starts_with(&g.path) && data.is_dir();
+    let built = if apart { manage::dir_size(&data) } else { 0 };
+    if g.local && apart {
+        return built;
+    }
+    manage::game_size(&g.path) + built
 }
 
 #[tauri::command]
