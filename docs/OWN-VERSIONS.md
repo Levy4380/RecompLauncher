@@ -151,7 +151,7 @@ Result on this PC:
 
 - The game id is `uncharted-collection-pc`, and its path is the checkout.
 - The build is in `~/Games/Recomp Library/Builds/uncharted-collection-pc/{bin,build,deps,build.id}`.
-- The set-aside release is `Recomp Library/Ready/uncharted-collection-pc` (v0.3.9).
+- The set-aside release is `Recomp Library/Runtimes/uncharted-collection-pc` (v0.3.9).
 - First build: several minutes. Setup again with nothing changed: seconds ("Already built").
 
 Two things the first try showed, both fixed in the repo rather than the launcher:
