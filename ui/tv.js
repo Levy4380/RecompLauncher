@@ -929,7 +929,8 @@
   // nothing installed, the launcher's own Home (pageHomeRows) shows instead.
   function homeHead(a) {
     const g = S.library[a.id], play = gamePlaytime(a);
-    const kick = [heroKick(a, g), play && play.played_secs ? fmtTime(play.played_secs) : '', a.size || ''].filter(Boolean);
+    // Fork: the release's download size isn't the player's own build.
+    const kick = [heroKick(a, g), play && play.played_secs ? fmtTime(play.played_secs) : '', ownBuild(a.id) ? '' : a.size || ''].filter(Boolean);
     return `<p class="tv-kick tv-h2kick">${kick.map((k) => `<span>${esc(k)}</span>`).join('')}</p>${titleOf(a)}
       <div class="tv-acts"><span class="tv-btn main tv-fake" data-hact="main" data-id="${esc(a.id)}">${glyph('a', 'tv-keyg')}<span>${esc(mainWords(a))}</span></span><span class="tv-btn tv-fake" data-hact="page" data-id="${esc(a.id)}">${glyph('y', 'tv-keyg')}<span>${esc(t('Game page'))}</span></span></div>`;
   }
@@ -1127,7 +1128,9 @@
     const title = a.logo ? `<img class="logo" src="${esc(media(a.logo))}" alt="${esc(a.name)}">` : `<h3>${esc(a.name)}</h3>`;
     const based = a.game ? `<p class="tv-based"><span>${htmlIn(t('Based on {game}'), { game: `<b>${esc(a.game)}</b>` })}${a.origin ? ` · ${esc(originName(a.origin))}` : ''}</span></p>` : '';
     const play = gamePlaytime(a);
-    const facts = [[t('Version'), g ? g.tag : storeVersion(a) ? window.verText(storeVersion(a)) : ''], [t('Played'), play && play.played_secs ? fmtTime(play.played_secs) : ''], [t('Size'), a.size]].filter(([, v]) => v);
+    // Fork: the player's own build is theirs, not the release's version or download size.
+    const own = ownBuild(a.id);
+    const facts = [[t('Version'), own ? t('Your Own Version') : g ? g.tag : storeVersion(a) ? window.verText(storeVersion(a)) : ''], [t('Played'), play && play.played_secs ? fmtTime(play.played_secs) : ''], [t('Size'), own ? '' : a.size]].filter(([, v]) => v);
     return `<div class="art">${art ? `<img src="${esc(art)}" alt="" decoding="async">` : ''}${title}</div>
       <div class="body"><p class="kick">${esc(heroKick(a, g))}</p>${based}${a.blurb ? `<p class="sum" dir="auto">${esc(a.blurb)}</p>` : ''}
       ${facts.length ? `<div class="facts">${facts.map(([k, v]) => `<span><b>${esc(v)}</b>${esc(k)}</span>`).join('')}</div>` : ''}</div>`;
@@ -2256,6 +2259,9 @@
     const info = !pack && S.info[id] && S.info[id] !== 'loading' ? S.info[id] : null;
     const modsOk = !!(S.mods[id] && S.mods[id] !== 'loading');
     const dv = devOf(a);
+    // Fork: a game playing the player's own build (ownBuild, as on the desktop page) shows nothing
+    // of the catalog's release or the project's owner: no byline, Follow, versions or release facts.
+    const own = ownBuild(id);
     // Console (with its colour dot) and genre: one quiet line, as on the desktop page and the website.
     const conName = consolesOf(a).map(originName).filter(Boolean).join(' · ');
     const chips = [conName ? `<span class="k k1" style="--c:${CONSOLE_COLORS[a.origin] || CONSOLE_COLORS.other}">${esc(conName)}</span>` : '', GENRES[a.genre] ? `<span class="k">${esc(t(GENRES[a.genre]))}</span>` : ''].join('');
@@ -2264,7 +2270,7 @@
     const face = devPic(a);
     const pic = face ? `<img class="tv-dev-pic" src="${esc(face)}" alt="">` : '';
     const vchip = dv && dv.verified ? `<em class="tv-vchip">${TICK(20)}${esc(t('Verified developer'))}</em>` : '';
-    const byLine = who ? `<p class="tv-based tv-by">${pic}<span>${htmlIn(t('By {who}'), { who: `<b>${esc(who)}</b>` })}</span>${vchip}</p>` : '';
+    const byLine = who && !own ? `<p class="tv-based tv-by">${pic}<span>${htmlIn(t('By {who}'), { who: `<b>${esc(who)}</b>` })}</span>${vchip}</p>` : '';
     const ps = projectState(a);
     const deckChip = greatOnDeck(a) ? `<span class="tv-st deck">${DECK_ICON(18)}${esc(t('Great on Deck'))}</span>` : '';
     const stChip = !ps ? '' : ps.kind === 'quiet' ? `<span class="tv-st quiet">${esc(ps.label)}</span>` : `<span class="tv-st ${ps.kind}">${STATE_ICON[ps.kind] || ''}${esc(t(STATE_PILL[ps.kind]))}</span>`;
@@ -2275,7 +2281,7 @@
     const play = gamePlaytime(a);
     const rows = [
       ...checks.map((r) => [r.k, okMark(r.v)]),
-      [esc(t('Version')), esc(g ? `${g.tag || t('Not known')} · ${g.pinned ? t('picked by you') : S.updates[parentId(id)] ? tf('{v} is out', { v: S.updates[parentId(id)] }) : (S.held || {})[parentId(id)] ? t('updates paused') : t('up to date')}` : storeVersion(a) ? window.verText(storeVersion(a)) : '—')],
+      [esc(t('Version')), esc(g && own ? t('Your Own Version') : g ? `${g.tag || t('Not known')} · ${g.pinned ? t('picked by you') : S.updates[parentId(id)] ? tf('{v} is out', { v: S.updates[parentId(id)] }) : (S.held || {})[parentId(id)] ? t('updates paused') : t('up to date')}` : storeVersion(a) ? window.verText(storeVersion(a)) : '—')],
       ...(installedScan ? [[esc(t('Safety')), installedScan]] : []),
       // An installed game shows the recomp's own numbers too, like one that isn't installed yet.
       ...(g && !g.local ? [[t('Latest release'), date(a.released)], [t('Size'), a.size]].filter(([, v]) => v).map(([k, v]) => [esc(k), esc(v)]) : []),
@@ -2293,8 +2299,8 @@
       needsSetup(a) ? (g && setupDone(id) ? btn('g-sreq', 'setupreq', esc(t('How to Set Up')), { id, icon: 'wrench' }) : btn('g-sreq', 'setupreq', esc(t('Setup Required')), { cls: 'warn-o', id, icon: 'wrench' })) : '',
       !g && !a.custom && !a.soon ? btn('g-have', 'haveit', esc(t('Locate Installed')), { id, icon: 'openfolder' }) : '',
       window.followLink(a) ? btn('g-xfollow', 'xfollow', esc(window.followLabel(window.followLink(a))), { id, icon: 'page' }) : '',
-      devOf(a) ? btn('g-follow', 'follow', esc(follows().includes(devOf(a).slug) ? t('Following') : t('Follow')), { id, icon: follows().includes(devOf(a).slug) ? 'check' : 'user' }) : '',
-      verGroup(a) ? btn('g-vers', 'versions', esc(tn(verGroup(a).list.length, '1 version', '{n} versions')), { id, icon: 'layers' }) : '',
+      devOf(a) && !own ? btn('g-follow', 'follow', esc(follows().includes(devOf(a).slug) ? t('Following') : t('Follow')), { id, icon: follows().includes(devOf(a).slug) ? 'check' : 'user' }) : '',
+      verGroup(a) && !own ? btn('g-vers', 'versions', esc(tn(verGroup(a).list.length, '1 version', '{n} versions')), { id, icon: 'layers' }) : '',
       g ? btn('g-shots', 'shots', esc(t('Screenshots')), { id, icon: 'shot' }) : '',
       g && (su || looksHere()) ? btn('g-set', 'gsettings', esc(t('Game settings')), { id, icon: 'gear' }) : '',
       g && modsOk ? btn('g-mods', 'mods', esc(t('Mods')), { id, icon: 'puzzle' }) : '',
@@ -2618,7 +2624,7 @@
       ...(TV.view !== 'game' || !onPage ? [{ label: t('Game page'), sub: a.game ? tf('Based on {game}', { game: a.game }) : '', icon: 'page', run: () => go('game', id) }] : []),
       { label: pinned ? t('Unpin from Home') : t('Pin to Home'), sub: pinned ? t('It comes off your Home row') : t('Keep it on Home, in the order you like'), icon: 'pin', run: () => togglePin(id) },
       ...(pinned && TV.view === 'home' && homePinned() && $(`.tv-dk[data-dock="${CSS.escape(id)}"]`, stage()) ? [{ label: t('Move'), sub: t('Change where it sits on Home'), icon: 'move', run: () => startSort(id) }] : []),
-      ...(TV.view === 'game' && onPage && verGroup(a) ? [{ label: tn(verGroup(a).list.length, '1 version', '{n} versions'), sub: t('Pick which one this page is for'), icon: 'layers', run: () => pickVersion(id) }] : []),
+      ...(TV.view === 'game' && onPage && verGroup(a) && !ownBuild(id) ? [{ label: tn(verGroup(a).list.length, '1 version', '{n} versions'), sub: t('Pick which one this page is for'), icon: 'layers', run: () => pickVersion(id) }] : []),
       ...(byId(id) && !byId(id).custom ? [window.isHidden(id) ? { label: t('Show in Catalog'), sub: t('It shows in the Catalog and on Home again'), icon: 'search', run: async () => { closeSheet(); await window.unhideGame(id); draw(true); } } : { label: t('Hide from Catalog'), sub: t('It won\'t show in the Catalog or on Home'), icon: 'stop', run: async () => { closeSheet(); await window.hideGame(id); draw(true); } }] : []),
       ...(g ? [
         { gap: true, label: t('Saves'), sub: t('Back them up, or restore an older one'), icon: 'save', run: () => go('gsaves', id) },
@@ -2634,7 +2640,8 @@
         // The same switch as the game's Manage tab on the desktop, and the same skip list under Settings.
         ...(!g.local && window.autoUpdates ? [(() => { const on = window.autoUpdates(id); return { label: on ? t('Turn off automatic updates') : t('Update automatically'), sub: on ? t('Updates wait for you in Downloads') : t('Installs new releases as soon as the launcher finds them. Your saves are backed up first.'), icon: 'refresh', run: async () => { await window.toggleAutoUpdate(id); draw(true); } }; })()] : []),
         ...(!g.local && window.holdItem ? [(() => { const on = window.holdItem(id)[0]?.check; return { label: on ? t('Resume Updates') : t('Pause Updates'), sub: on ? ((S.held || {})[id] ? tf('{v} is out', { v: S.held[id] }) : t('It updates like the rest again')) : t('It stays on the version it has'), icon: 'pause', run: async () => { await window.toggleHold(id); draw(true); } }; })()] : []),
-        { label: t('Older releases'), sub: t('Go back to an older one, or forward again'), icon: 'history', run: () => versionsSheet(id) },
+        // Fork: a build of the player's own has no releases to go back to (the desktop has no Change Build for it).
+        ...(!ownBuild(id) ? [{ label: t('Older releases'), sub: t('Go back to an older one, or forward again'), icon: 'history', run: () => versionsSheet(id) }] : []),
         { label: t('Open its folder'), sub: g.path, icon: 'folder', run: () => invoke('open_folder', { id }).catch(fail) },
         ...(!S.running.has(id) && window.hasOwnPlaytime(id) ? [{ label: t('Reset Play Time'), sub: t('Its play time on this PC starts again from zero'), icon: 'history', run: () => { closeSheet(); setTimeout(() => window.resetPlaytime(id), 250); } }] : []),
         // As the desktop's Troubleshoot menu: about its listing, so it goes to us (no_reports too).
