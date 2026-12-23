@@ -36,6 +36,8 @@
     // A list with one item ticked: cloud saves for only the games picked (account.js cloudAllChoices).
     picklist: '<path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="m3.5 6.5 1.5 1.5 2.5-3"/><circle cx="5.2" cy="12" r=".6"/><circle cx="5.2" cy="17.5" r=".6"/>',
     close:'<path d="m6 6 12 12M18 6 6 18"/>',
+    // Fork: the bar's way out (powerBtn).
+    power: '<path d="M12 3.5v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/>',
     shot: '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M8 6l1.5-2h5L16 6"/><circle cx="12" cy="13" r="3.5"/>',
     puzzle: '<path d="M9 4h4v2.5a1.5 1.5 0 0 0 3 0V4h4v6h-2.5a1.5 1.5 0 0 0 0 3H20v7h-6v-2.5a1.5 1.5 0 0 0-3 0V20H4v-6h2.5a1.5 1.5 0 0 0 0-3H4V4z"/>',
     more: '<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>',
@@ -688,12 +690,15 @@
   const clock = () => new Date().toLocaleTimeString(curLocale(), timeOpts({ hour: 'numeric', minute: '2-digit' }));
   // The bar's left end stays empty (it keeps its place, so the sections stay in the middle): the
   // mark there looked out of place next to the sections.
+  // Fork: the way out, at the bar's right end after the clock: right from the last section reaches it
+  // (move), and A opens its menu under it (exitSheet).
+  const powerBtn = () => `<button type="button" class="tv-power" data-f data-key="power" data-tvact="power" aria-label="${esc(t('Quit'))}">${svg('power', 30)}</button>`;
   const bar = () => `<header class="tv-bar"><div class="tv-brand" aria-hidden="true"></div>
     <nav class="tv-nav" aria-label="${esc(t('Sections'))}">${glyph('lb', 'tv-bumpg')}<span class="tv-tab-pill" aria-hidden="true"></span>${tvTabs().map(([k, n]) => `<button type="button" class="tv-tab${tabOf() === k ? ' on' : ''}" data-f data-key="tab:${k}" data-tab="${k}">${tabIcon(k)}<span>${esc(t(n))}</span>${k === 'downloads' && updatesReady() ? `<b class="tv-tab-n">${updatesReady()}</b>` : ''}</button>`).join('')}${glyph('rb', 'tv-bumpg')}</nav>
-    <div class="tv-status"><span class="tv-clock" id="tv-clock">${clock()}</span></div></header>`;
+    <div class="tv-status"><span class="tv-clock" id="tv-clock">${clock()}</span>${powerBtn()}</div></header>`;
   // The game page has a Back pill instead of the sections.
   const gameBar = () => `<header class="tv-bar"><button type="button" class="tv-back" data-f data-key="back" data-tvact="back">${glyph('b', 'tv-keyg')}<span>${esc(t('Back'))}</span></button><span></span>
-    <div class="tv-status"><span class="tv-clock" id="tv-clock">${clock()}</span></div></header>`;
+    <div class="tv-status"><span class="tv-clock" id="tv-clock">${clock()}</span>${powerBtn()}</div></header>`;
 
   function hints(list) {
     const g = (k) => k.toLowerCase().split('+').map((n) => glyph(n)).join('<em>+</em>');
@@ -1953,6 +1958,7 @@
           ${clockRow()}
           ${S.noSound ? '' : sw('sounds', t('Sounds'), t('The start-up sound and a soft click as you move around'), S.settings.sounds !== false)}
           ${sw('pad_stick', t('Move with the left stick'), t('Turn it off if your stick drifts. The d-pad still works.'), S.settings.pad_stick !== false)}
+          ${droid || S.os === 'macos' ? '' : sw('quick_menu', t('Quick Menu Over Games'), t('Tap the Guide button on your controller (Xbox, PS or Home), or press Ctrl+F12, to close the game. Off: the launcher leaves your controller and keyboard alone while you play.'), S.settings.quick_menu !== false)}
           ${droid ? '' : sw('pad_desktop', t('Controller as a Mouse'), t('On: the desktop view ignores your controller\'s buttons, so a mouse mapping doesn\'t press things twice. Big Picture mode always uses the controller.'), S.settings.pad_desktop === false)}
           ${droid ? '' : `${head(t('Starting up'))}
           ${sw('start_in_tv', t('Start in Big Picture mode'), t('Open full screen, ready for a controller'))}
@@ -3648,8 +3654,8 @@
     if (down) down.style.opacity = y > 60 ? '0' : '';
   }
   function keepInView(el, instant) {
-    // Fork: the way out's row (exitRow) always fits: nothing to bring into view.
-    if (el.closest('.tv-exit-row')) return;
+    // Fork: the way out's menu (exitSheet) always fits: nothing to bring into view.
+    if (el.closest('.tv-exit')) return;
     // In the setup steps, the list scrolls inside its page: the focused item is brought into it.
     const inputs = el.closest('.ss-scroll');
     if (inputs) {
@@ -3776,6 +3782,9 @@
       const items = $$('[data-f]', rowEl).filter((e) => !e.disabled);
       const n = items[items.indexOf(cur) + (dir === 'right' ? 1 : -1)];
       if (n) return focus(n);
+      // Fork: past the last section, the bar's way out.
+      const power = dir === 'right' && rowEl.classList.contains('tv-nav') && $('.tv-power', rowEl.closest('.tv-bar'));
+      if (power) return focus(power);
       if (rowEl.classList.contains('tv-row') || rowEl.classList.contains('tv-nav') || rowEl.classList.contains('tv-acts')) return;
     }
     // Home: up from the row of your games stops at the team's note first, when there is one.
@@ -3888,46 +3897,21 @@
     if (TV.view === 'gsaves') loadGameSaves(TV.arg);
   }
 
-  // Fork: the way out, from B on Home or a tap of the Guide button: a strip along the bottom over the
-  // page, see-through with a black shade to read on: Leave Big Picture mode and Quit. B or Guide closes
-  // it. The screens and the TV are the joystick module's (its own menu), not the launcher's.
+  // Fork: the way out, from the power button at the bar's right end, B on Home or a tap of the Guide
+  // button: a small menu that drops from the power button, over the page: Desktop and Quit. B or Guide
+  // closes it, and the focus goes back where it was. The screens and the TV are the joystick module's
+  // (its own menu), not the launcher's.
   function exitItems() {
     const out = !android() || touchHere();
     return [
-      // Short words on the way out: the tiles are small, and what they leave is plain from where you are.
+      // Short words on the way out: what they leave is plain from where you are.
       ...(out ? [{ key: 'leave', label: android() ? t('Leave Big Picture mode') : t('Desktop'), icon: 'chevL', run: () => leave() }] : []),
-      { key: 'quit', label: t('Quit'), icon: 'close', cls: 'danger', run: () => invoke('quit_launcher').catch(fail) },
+      { key: 'quit', label: t('Quit'), icon: 'power', cls: 'danger', run: () => invoke('quit_launcher').catch(fail) },
     ];
   }
-  // Fork: like the quick menu over a game (overlay.css), the strip's buttons sit in one row.
-  function exitRow(el) {
-    const row = document.createElement('div');
-    row.className = 'tv-exit-row';
-    row.append(...el.querySelectorAll('.tv-sheet-in > .tv-item'));
-    // The label in a span of its own, so a long one stops at two lines.
-    for (const k of row.querySelectorAll('.k')) {
-      const text = k.firstChild;
-      if (!text || text.nodeType !== Node.TEXT_NODE) continue;
-      const lb = document.createElement('span');
-      lb.className = 'lb';
-      k.replaceChild(lb, text);
-      lb.append(text);
-    }
-    $('.tv-sheet-in', el).append(row);
-  }
-  // Fork: the buttons' guide under the row, as over a game: small, on the shade, with no bar.
-  function exitHints(el) {
-    const list = [['dpad', t('Move')], ['a', t('Select')], ['b', t('Back')]];
-    const foot = document.createElement('footer');
-    foot.className = 'tv-exit-hints';
-    foot.innerHTML = list.map(([k, l]) => `<span>${glyph(k)}${esc(l)}</span>`).join('');
-    $('.tv-sheet-in', el).append(foot);
-  }
   function exitSheet() {
-    // No title over the row, as over a game: the buttons say it all.
+    // No title: the power button it drops from says what it is.
     sheet('', exitItems(), 'tv-exit', ' ');
-    exitRow(topSheet());
-    exitHints(topSheet());
     TV.sheet.exit = true;
   }
 
@@ -3974,7 +3958,7 @@
       return;
     }
     if (el.dataset.toggle === 'start_at_login') { sfx('select'); await startAtLogin(!S.settings.start_at_login); draw(true); return; }
-    if (el.dataset.toggle) { sfx('select'); const k = el.dataset.toggle, on = k === 'sounds' || k === 'discord' || k === 'auto_install' ? S.settings[k] !== false : !!S.settings[k]; await saveSettings({ [k]: !on }); draw(true); if (k === 'steam_sync' && !on && window.steamSync) window.steamSync(false); if (k === 'auto_update_all' && !on) checkUpdates(); return; }
+    if (el.dataset.toggle) { sfx('select'); const k = el.dataset.toggle, on = k === 'sounds' || k === 'discord' || k === 'quick_menu' || k === 'auto_install' ? S.settings[k] !== false : !!S.settings[k]; await saveSettings({ [k]: !on }); draw(true); if (k === 'steam_sync' && !on && window.steamSync) window.steamSync(false); if (k === 'auto_update_all' && !on) checkUpdates(); return; }
     if (el.dataset.shotI !== undefined) { sfx('select'); return shotView(Number(el.dataset.shotI)); }
     if (el.dataset.gset) return cycleSetting(el, 1);
     if (el.dataset.gbmod) return tvGbMod(TV.arg, el.dataset.gbmod);
@@ -4002,6 +3986,7 @@
       case 'pv-again': window.achTV.again(id); return draw(true);
       case 'back': return back();
       case 'leave': return leave();
+      case 'power': return exitSheet();
       // Android: over to the Big Picture made for phones (phone.js), kept as the player's pick.
       case 'bpstyle': await saveUi({ bp_style: 'phone' }, true); await leave(); return window.phoneBp && window.phoneBp.enter(padHere());
       case 'monitor': sfx('open'); return tvMonitorSheet();

@@ -1432,27 +1432,21 @@ body.cpu-draw .tv-h2head.swap>*{animation:none}
 .tv-stage.narrow .tv-tab{padding:0 14px}
 .tv-clock{font-size:34px;font-weight:700;color:var(--tvink,#F4F8FC);letter-spacing:-.01em}
 body.light .tv-nav{background:rgba(var(--tvrgb2),.9)}
-/* Fork: the way out (exitSheet): a strip along the bottom, the page showing through above a black
-   shade for reading. Its buttons look like the quick menu's over a game (overlay.css): square tiles in
-   one row, white when focused. With a list open the row stays above it, smaller and dimmed, and the
-   shade reaches higher to hold both. */
-.tv-sheet.tv-exit{align-items:flex-end;justify-content:stretch;background:linear-gradient(0deg,rgba(5,8,13,.97) 0%,rgba(5,8,13,.9) 30%,rgba(5,8,13,.5) 52%,rgba(5,8,13,0) 75%)}
-.tv-sheet.tv-exit .tv-sheet-in{position:relative;width:100%;height:auto;box-sizing:border-box;padding:0 96px 110px;flex-direction:column;align-items:stretch;gap:22px;background:none;border:0;box-shadow:none;overflow:visible;color:#F4F8FC;animation:tv-exit-up .3s cubic-bezier(.2,.8,.2,1) both}
-.tv-sheet.tv-exit h3{margin:0;display:flex;align-items:baseline;gap:14px;font:700 semi-expanded 26px Archivo,sans-serif;color:#F4F8FC}
-.tv-sheet.tv-exit h3 small{font:500 19px Figtree,sans-serif;color:#a7b3c4}
-.tv-exit-row{display:flex;gap:24px}
-/* The buttons' guide, where it sits over a game (overlay.css .hints). */
-.tv-exit-hints{position:absolute;left:96px;right:96px;bottom:44px;display:flex;gap:34px;font-size:18px;font-weight:600;color:#c9d3e0}
-.tv-exit-hints span{display:flex;align-items:center;gap:10px;white-space:nowrap}
-.tv-exit-hints .glyph{width:34px;height:34px;color:#F4F8FC}
-.tv-sheet.tv-exit .tv-item{position:relative;width:264px;height:150px;min-height:0;box-sizing:border-box;padding:22px 24px;flex:none;flex-direction:column;align-items:flex-start;gap:6px;border:0;border-radius:26px;font:600 24px/1.2 Figtree,sans-serif;color:#F4F8FC;background:#1b2434;backdrop-filter:none;transition:transform .12s ease,background .12s ease,color .12s ease}
-.tv-sheet.tv-exit .tv-item svg{width:52px;height:52px;color:inherit}
-.tv-sheet.tv-exit .tv-item .k{flex:1;justify-content:flex-end;gap:4px;width:100%;min-height:0}
-.tv-sheet.tv-exit .tv-item .lb,.tv-sheet.tv-exit .tv-item .k small{flex:none}
-.tv-sheet.tv-exit .tv-item .lb{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
-.tv-sheet.tv-exit .tv-item .k small{font:600 17px Figtree,sans-serif;color:inherit;opacity:.72}
-.tv-sheet.tv-exit .tv-item.f{color:#05080d;background:#F4F8FC;transform:scale(1.06)}
-.tv-sheet.tv-exit .tv-item.danger{color:#ff8a8a;background:#3a1c22}
+/* Fork: the way out. A power button at the bar's right end, after the clock, like the sections' pill;
+   its menu (exitSheet) drops from it over the page, which shows through a light shade: a short
+   column of rows, white when focused, Quit in red. */
+.tv-power{flex:none;width:58px;height:58px;display:grid;place-items:center;padding:0;border:0;border-radius:16px;color:var(--tvink,#F4F8FC);background:rgba(14,16,20,.9);cursor:pointer;transition:transform .12s ease,background .12s ease,color .12s ease}
+.tv-power svg{width:30px;height:30px}
+.tv-power.f{color:#05080d;background:#F4F8FC;transform:scale(1.08)}
+body.light .tv-power{background:rgba(var(--tvrgb2),.9)}
+.tv-sheet.tv-exit{align-items:flex-start;justify-content:flex-end;background:rgba(2,4,8,.35)}
+.tv-sheet.tv-exit .tv-sheet-in{position:absolute;top:122px;right:var(--sx);width:340px;height:auto;box-sizing:border-box;padding:12px;flex-direction:column;align-items:stretch;gap:8px;border:1px solid rgba(244,248,252,.12);border-radius:22px;background:rgba(14,18,26,.96);box-shadow:0 24px 70px rgba(0,0,0,.6);overflow:visible;color:#F4F8FC;transform-origin:top right;animation:tv-exit-drop .22s cubic-bezier(.2,.8,.2,1) both}
+.tv-stage.narrow .tv-sheet.tv-exit .tv-sheet-in{right:56px}
+.tv-sheet.tv-exit .tv-item{position:relative;height:72px;min-height:0;box-sizing:border-box;padding:0 20px;flex:none;align-items:center;gap:16px;border:0;border-radius:14px;font:600 24px/1.2 Figtree,sans-serif;color:#F4F8FC;background:transparent;backdrop-filter:none;transition:background .12s ease,color .12s ease}
+.tv-sheet.tv-exit .tv-item svg{flex:none;width:30px;height:30px;color:inherit}
+.tv-sheet.tv-exit .tv-item .k{flex:1;min-width:0}
+.tv-sheet.tv-exit .tv-item.f{color:#05080d;background:#F4F8FC}
+.tv-sheet.tv-exit .tv-item.danger{color:#ff8a8a}
 .tv-sheet.tv-exit .tv-item.danger.f{color:#05080d;background:#ffb4b4}
-.tv-sheet.tv-exit.out .tv-sheet-in{animation:tv-exit-up .2s ease reverse both}
-@keyframes tv-exit-up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.tv-sheet.tv-exit.out .tv-sheet-in{animation:tv-exit-drop .16s ease reverse both}
+@keyframes tv-exit-drop{from{transform:translateY(-12px) scale(.96);opacity:0}to{transform:none;opacity:1}}
