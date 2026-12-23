@@ -13,6 +13,18 @@
 //! every program it starts stays in that group, even after its parent has closed. On Linux the
 //! programs that made a session of their own (the sandbox Proton runs a game in can) are found too,
 //! through their parents.
+//!
+//! Linux (fork): the game closes with the launcher, however the launcher goes: quit, closed by the
+//! system (SIGTERM), killed (SIGKILL) or crashed. Nothing in the launcher can run once it's killed,
+//! so a small watcher (`guard`, a plain `sh`) does it: the launcher tells it each game's group, and
+//! it waits on a pipe only the launcher holds. The system closes that pipe when the launcher's
+//! process ends, for whatever reason, and the watcher then ends those groups and what descends from
+//! them, as Close Game does. PR_SET_PDEATHSIG on the game was not enough: it fires when the
+//! launcher's *thread* that started it ends (a tokio worker can), and reaches only the game's own
+//! program, not what it started. The launcher's while-playing ways (While Playing, Big Picture, a
+//! shortcut's `--play`, a game's hand-off) only hide the window or wait, and the fork's build never
+//! updates itself, so no way out of the launcher means to leave a game running. Windows and macOS
+//! keep the old way: the game runs on when the launcher goes.
 
 use crate::play_host::Game;
 use std::path::Path;
@@ -50,6 +62,10 @@ impl Tree {
     /// `lead_own_group`. Without that, Close Game ends its first program only, as it did before.
     pub fn of(game: &Game, own_group: bool) -> Tree {
         let group = game.id().filter(|_| own_group).and_then(|pid| i32::try_from(pid).ok());
+        #[cfg(target_os = "linux")]
+        if let Some(g) = group {
+            guard::follow(g);
+        }
         Tree { group }
     }
 
@@ -64,6 +80,26 @@ impl Tree {
         self.group.map_or(0, group::end)
     }
 }
+
+/// The game is over for the launcher (it closed, or Close Game ended it): the watcher lets go of its
+/// group, whose id the system may give to another program later.
+#[cfg(target_os = "linux")]
+impl Drop for Tree {
+    fn drop(&mut self) {
+        if let Some(g) = self.group {
+            guard::forget(g);
+        }
+    }
+}
+
+/// The launcher is closing: every game still running closes now, not when the process is gone.
+#[cfg(target_os = "linux")]
+pub fn end_with_launcher() {
+    guard::let_go();
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn end_with_launcher() {}
 
 /// For the wait after a hand-off: whether a program the game started still runs. macOS only, where
 /// the programs running from a folder can't be looked for (`programs_from`), so the game's group is
@@ -284,6 +320,114 @@ mod linux {
     }
 }
 
+/// Linux: the watcher that ends the games when the launcher goes (see the top of this file).
+#[cfg(target_os = "linux")]
+mod guard {
+    use std::io::Write;
+    use std::process::{ChildStdin, Command, Stdio};
+    use std::sync::Mutex;
+
+    /// The launcher's end of the watcher's pipe. The only one: Rust opens it close-on-exec, so no
+    /// program the launcher starts (a game least of all) holds it and keeps the watcher waiting.
+    static PIPE: Mutex<Option<ChildStdin>> = Mutex::new(None);
+
+    /// Reads "+<group>" and "-<group>" lines until the pipe closes, then ends the groups left, with
+    /// the programs descending from them that made a session of their own (found through their
+    /// parents from one look at /proc, before any is ended: an ended parent's children move to
+    /// another). Twice, for what started meanwhile. Its own group and deaf to the terminal's and the
+    /// session's signals: Ctrl+C in the launcher's terminal reaches the launcher's whole group.
+    const WATCHER: &str = r#"
+trap '' HUP INT TERM QUIT
+groups=' '
+while read -r word; do
+    case $word in
+        +[0-9]*) groups="$groups${word#+} " ;;
+        -[0-9]*)
+            g=${word#-}
+            case $groups in *" $g "*) groups="${groups%% $g *} ${groups#* $g }" ;; esac
+            ;;
+    esac
+done
+[ "$groups" = ' ' ] && exit 0
+snapshot() {
+    for f in /proc/[0-9]*/stat; do
+        read -r s < "$f" 2>/dev/null || continue
+        p=${f#/proc/}
+        set -- ${s##*") "}
+        [ "$1" = Z ] && continue
+        echo "${p%/stat} $2 $3"
+    done
+}
+end_all() {
+    snap=$(snapshot)
+    found=' '
+    more=1
+    while [ $more = 1 ]; do
+        more=0
+        while read -r p parent group; do
+            case $found in *" $p "*) continue ;; esac
+            hit=0
+            case $groups in *" $group "*) hit=1 ;; esac
+            case $found in *" $parent "*) hit=1 ;; esac
+            [ $hit = 1 ] || continue
+            found="$found$p "
+            more=1
+        done <<END
+$snap
+END
+    done
+    for p in $found; do
+        [ "$p" -gt 1 ] && [ "$p" != $$ ] && kill -9 "$p" 2>/dev/null
+    done
+    for g in $groups; do
+        [ "$g" -gt 1 ] && kill -9 -- "-$g" 2>/dev/null
+    done
+}
+end_all
+end_all
+"#;
+
+    fn start() -> Option<ChildStdin> {
+        use std::os::unix::process::CommandExt;
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", WATCHER]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
+        // Never waited for: it outlives the launcher by design.
+        cmd.spawn().ok()?.stdin.take()
+    }
+
+    /// One line to the watcher, started on the first game. A watcher that's gone (ended by hand) is
+    /// started again, and told the line again.
+    fn tell(line: &str) {
+        let mut pipe = PIPE.lock().unwrap_or_else(|e| e.into_inner());
+        for _ in 0..2 {
+            if pipe.is_none() {
+                *pipe = start();
+            }
+            let Some(p) = pipe.as_mut() else { return };
+            if writeln!(p, "{line}").is_ok() {
+                return;
+            }
+            *pipe = None;
+        }
+    }
+
+    pub fn follow(group: i32) {
+        tell(&format!("+{group}"));
+    }
+
+    pub fn forget(group: i32) {
+        // A watcher that was never started has nothing to forget.
+        if PIPE.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+            tell(&format!("-{group}"));
+        }
+    }
+
+    /// Closes the pipe now: the watcher ends the games as if the launcher were gone.
+    pub fn let_go() {
+        PIPE.lock().unwrap_or_else(|e| e.into_inner()).take();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -382,6 +526,104 @@ mod tests {
         assert!(tree.runs_on(), "what it handed off to still runs");
         tree.end();
         until("the sleep ended", || !tree.runs_on()).await;
+    }
+
+    /// Set for the copy of this test program that stands in for the launcher, to the way it goes.
+    #[cfg(target_os = "linux")]
+    const STAND_IN_LAUNCHER: &str = "RL_TEST_STAND_IN_LAUNCHER";
+
+    /// The game's programs say this, with their ids, once all have started.
+    #[cfg(target_os = "linux")]
+    const STARTED: &str = "game started:";
+
+    /// A game that starts a program, one that starts its own (a grandchild), and one that makes a
+    /// session of its own, as the sandbox Proton runs a game in can.
+    #[cfg(target_os = "linux")]
+    const GAME_WITH_CHILDREN: &str = "sleep 600 & setsid sleep 600 & sh -c 'sleep 600 & wait' & wait";
+
+    /// The stand-in launcher: starts the game, says its programs' ids, and waits to be ended. When
+    /// its input closes it quits as the launcher does (`end_with_launcher`, then out).
+    #[cfg(target_os = "linux")]
+    fn stand_in_launcher() {
+        use std::io::Read;
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let (game, tree) = runtime.block_on(async { start(GAME_WITH_CHILDREN) });
+        let group = tree.group.unwrap();
+        let shell = game.id().unwrap() as i32;
+        // The shell, the sleep, the setsid sleep, the inner shell and its sleep.
+        let all = || {
+            let mut pids = linux::members(group);
+            pids.retain(|p| *p != std::process::id() as i32);
+            pids
+        };
+        runtime.block_on(until("the game's five programs", || all().len() == 5));
+        let session_left = linux::processes().iter().any(|p| p.parent == shell && p.group != group);
+        assert!(session_left, "one made a session of its own");
+        let pids: Vec<String> = all().iter().map(|p| p.to_string()).collect();
+        println!("{STARTED} {}", pids.join(" "));
+        let _ = std::io::stdin().read_to_end(&mut vec![]);
+        end_with_launcher();
+        std::process::exit(0);
+    }
+
+    /// Starts the stand-in launcher (the test `name`, run again), ends it with `how` (quit, or a
+    /// signal), and waits for every program of its game to have ended.
+    #[cfg(target_os = "linux")]
+    fn the_game_ends_with_the_launcher(name: &str, how: Option<i32>) {
+        use std::io::BufRead;
+        let me = std::env::current_exe().unwrap();
+        let mut launcher = std::process::Command::new(me)
+            .args(["--exact", name, "--nocapture", "--test-threads=1"])
+            .env(STAND_IN_LAUNCHER, "1")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let out = std::io::BufReader::new(launcher.stdout.take().unwrap());
+        // The test harness writes the test's name first, on the same line.
+        let said = out.lines().map_while(Result::ok).find(|l| l.contains(STARTED)).expect("the stand-in started its game");
+        let (_, ids) = said.split_once(STARTED).unwrap();
+        let pids: Vec<i32> = ids.split_whitespace().map(|p| p.parse().unwrap()).collect();
+        assert_eq!(pids.len(), 5);
+        match how {
+            Some(sig) => assert!(group::signal(launcher.id() as i32, sig)),
+            None => drop(launcher.stdin.take()),
+        }
+        launcher.wait().unwrap();
+        let started = Instant::now();
+        let left = || -> Vec<i32> { linux::processes().into_iter().map(|p| p.pid).filter(|p| pids.contains(p)).collect() };
+        while !left().is_empty() && started.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        assert!(left().is_empty(), "still running after the launcher went: {:?}", left());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_game_ends_when_the_launcher_quits() {
+        if std::env::var_os(STAND_IN_LAUNCHER).is_some() {
+            return stand_in_launcher();
+        }
+        the_game_ends_with_the_launcher("game_tree::tests::the_game_ends_when_the_launcher_quits", None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_game_ends_when_the_system_ends_the_launcher() {
+        if std::env::var_os(STAND_IN_LAUNCHER).is_some() {
+            return stand_in_launcher();
+        }
+        const SIGTERM: i32 = 15;
+        the_game_ends_with_the_launcher("game_tree::tests::the_game_ends_when_the_system_ends_the_launcher", Some(SIGTERM));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_game_ends_when_the_launcher_is_killed() {
+        if std::env::var_os(STAND_IN_LAUNCHER).is_some() {
+            return stand_in_launcher();
+        }
+        the_game_ends_with_the_launcher("game_tree::tests::the_game_ends_when_the_launcher_is_killed", Some(group::SIGKILL));
     }
 
     #[cfg(unix)]

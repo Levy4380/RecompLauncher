@@ -12406,6 +12406,8 @@ pub fn run() {
                 tauri::RunEvent::ExitRequested { .. } => update_launch::note_quitting(),
                 tauri::RunEvent::Exit => {
                     stop_setups();
+                    // Fork: a game still running closes with the launcher (game_tree.rs).
+                    game_tree::end_with_launcher();
                     pads::stop();
                     ping::close(app);
                     // Last, so the window shows until the launcher is really going.
