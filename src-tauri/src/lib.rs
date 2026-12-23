@@ -11651,6 +11651,151 @@ fn process_alive(pid: u32) -> bool {
     }
 }
 
+// ---------- the quick menu's questions (fork) ----------
+
+/// Held for as long as the launcher runs, so `--status` can tell whether one is open. The system
+/// lets go of it when the process ends, however it ends (a crash, `kill -9`), so it's never stale.
+static OPEN_LOCK: std::sync::OnceLock<std::fs::File> = std::sync::OnceLock::new();
+
+fn open_lock_file(dir: &Path) -> PathBuf {
+    dir.join("launcher.lock")
+}
+
+/// Taken as the launcher starts, on a thread: a `--status` that holds it for a moment (to look)
+/// mustn't keep the launcher from starting.
+fn hold_open_lock(dir: &Path) {
+    let Ok(f) = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(open_lock_file(dir)) else { return };
+    std::thread::spawn(move || {
+        if f.lock().is_ok() {
+            let _ = OPEN_LOCK.set(f);
+        }
+    });
+}
+
+/// Whether a launcher is open on this data folder. Never creates the file: a folder with none has
+/// never had a launcher open.
+fn launcher_open(dir: &Path) -> bool {
+    let Ok(f) = std::fs::OpenOptions::new().write(true).open(open_lock_file(dir)) else { return false };
+    matches!(f.try_lock(), Err(std::fs::TryLockError::WouldBlock))
+}
+
+/// The games being played, by their markers (`playing_file`), named as the library names them.
+/// The library is only read here, never set aside or saved: the launcher may be writing it.
+fn games_playing(dir: &Path) -> Vec<Value> {
+    let lib: Value = std::fs::read(dir.join("library.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+    let Some(installed) = lib.get("installed").and_then(Value::as_object) else { return vec![] };
+    let mut games: Vec<Value> = vec![];
+    for (id, g) in installed {
+        if !marker_alive(&playing_file(dir, id)) {
+            continue;
+        }
+        let name = g.get("name").and_then(Value::as_str).filter(|n| !n.is_empty()).unwrap_or(id);
+        games.push(json!({"id": id, "name": name}));
+    }
+    games
+}
+
+/// `--status`, for the quick menu: one line of JSON, whether a launcher is open and the games it's
+/// playing. Answered here, before the window or the single-instance handoff: it never opens the
+/// launcher or reaches the open one.
+fn status_line(dir: Option<&Path>) -> String {
+    let open = dir.is_some_and(launcher_open);
+    let games = match dir {
+        Some(d) if open => games_playing(d),
+        _ => vec![],
+    };
+    json!({"open": open, "games": games}).to_string()
+}
+
+/// The quick menu's flags that are answered before the launcher starts. True when this copy is
+/// done: `--status` said its line, or `--stop-game` found no launcher open (there's no game to
+/// close, and it mustn't open one). With a launcher open, `--stop-game` goes on to the
+/// single-instance handoff, which brings it to the open launcher (`second_launch`).
+fn answered_early(args: &[String]) -> bool {
+    let dir = data_dir_early();
+    if args.iter().any(|a| a == "--status") {
+        println!("{}", status_line(dir.as_deref()));
+        return true;
+    }
+    if args.iter().any(|a| a == "--stop-game") {
+        return !dir.as_deref().is_some_and(launcher_open);
+    }
+    false
+}
+
+/// The game `--stop-game ID` names.
+fn stop_game_arg(args: &[String]) -> Option<&str> {
+    let at = args.iter().position(|a| a == "--stop-game")?;
+    args.get(at + 1).map(String::as_str)
+}
+
+#[cfg(test)]
+mod quick_menu_status_tests {
+    use super::*;
+
+    /// A data folder of its own for each test.
+    fn folder(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-status-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// As an open launcher holds it.
+    fn hold(dir: &Path) -> std::fs::File {
+        let f = std::fs::File::create(open_lock_file(dir)).unwrap();
+        f.lock().unwrap();
+        f
+    }
+
+    fn status(dir: &Path) -> Value {
+        serde_json::from_str(&status_line(Some(dir))).unwrap()
+    }
+
+    #[test]
+    fn a_folder_no_launcher_ever_opened_is_closed() {
+        let d = folder("never");
+        assert_eq!(status(&d), json!({"open": false, "games": []}));
+        assert!(!open_lock_file(&d).exists(), "looking leaves no file behind");
+    }
+
+    #[test]
+    fn a_held_lock_is_an_open_launcher() {
+        let d = folder("held");
+        let lock = hold(&d);
+        assert_eq!(status(&d)["open"], true);
+        drop(lock);
+        assert_eq!(status(&d)["open"], false, "a launcher that's gone lets go of it");
+    }
+
+    #[test]
+    fn the_games_playing_are_named_by_the_library() {
+        let d = folder("playing");
+        let _lock = hold(&d);
+        let lib = json!({"installed": {"zelda64": {"name": "Zelda 64: Recompiled"}, "mm": {"name": "Other"}}});
+        std::fs::write(d.join("library.json"), lib.to_string()).unwrap();
+        std::fs::create_dir_all(d.join("playing")).unwrap();
+        std::fs::write(playing_file(&d, "zelda64"), std::process::id().to_string()).unwrap();
+        assert_eq!(status(&d)["games"], json!([{"id": "zelda64", "name": "Zelda 64: Recompiled"}]));
+    }
+
+    #[test]
+    fn a_closed_launcher_plays_nothing_whatever_its_markers_say() {
+        let d = folder("stale");
+        std::fs::write(d.join("library.json"), json!({"installed": {"zelda64": {"name": "Z"}}}).to_string()).unwrap();
+        std::fs::create_dir_all(d.join("playing")).unwrap();
+        std::fs::write(playing_file(&d, "zelda64"), std::process::id().to_string()).unwrap();
+        assert_eq!(status(&d)["games"], json!([]));
+    }
+
+    #[test]
+    fn stop_game_names_the_word_after_it() {
+        let args: Vec<String> = ["launcher", "--stop-game", "zelda64"].iter().map(|a| a.to_string()).collect();
+        assert_eq!(stop_game_arg(&args), Some("zelda64"));
+        assert_eq!(stop_game_arg(&args[..2]), None);
+    }
+}
+
 /// Started with `--play` (a Steam or desktop shortcut): this process stays open until the game
 /// closes, so Steam shows the player in the game for the whole session. The work is handed to a
 /// second copy (`--handoff`), which either becomes the launcher or passes the game to the one
@@ -11733,6 +11878,13 @@ fn second_launch(app: &AppHandle, argv: Vec<String>) {
     // `--quit` (from the installer and uninstaller): the one running closes, wherever it is.
     if argv.iter().any(|a| a == "--quit") {
         app.exit(0);
+        return;
+    }
+    // `--stop-game ID` (the quick menu): Close Game for that game, with nothing shown.
+    if argv.iter().any(|a| a == "--stop-game") {
+        if let (Some(st), Some(id)) = (app.try_state::<App>(), stop_game_arg(&argv)) {
+            stop(st, id.to_string());
+        }
         return;
     }
     let managed = app.try_state::<App>().is_some();
@@ -11825,6 +11977,9 @@ pub fn run() {
     sysenv::prepare_start(data_dir_early());
     #[cfg(target_os = "linux")]
     flatpak::name_windows_after_app();
+    if answered_early(&std::env::args().collect::<Vec<_>>()) {
+        return;
+    }
     if wait_for_play(&std::env::args().collect::<Vec<_>>()) {
         return;
     }
@@ -11944,6 +12099,10 @@ pub fn run() {
             if std::env::args().any(|a| a == "--quit") {
                 std::process::exit(0);
             }
+            // Fork: asked to close a game, and the launcher closed meanwhile: nothing to do.
+            if std::env::args().any(|a| a == "--stop-game") {
+                std::process::exit(0);
+            }
             let portable = portable_dir();
             let dir = match &portable {
                 Some(d) => d.clone(),
@@ -11953,6 +12112,7 @@ pub fn run() {
             if portable.is_some() {
                 portable_remap(&dir);
             }
+            hold_open_lock(&dir);
             trail::start(&dir);
             // Linux: before anything gives the main loop a turn, so the window's page never sees
             // WebKitGTK's own controller reading (see webkit_pads).
